@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MACC · 多 Agent 审批中心</title>
+<style>
+:root{
+--canvas:#f1f2ee;
+--paper:#ffffff;
+--paper-subtle:#f7f8f5;
+--ink:#182234;
+--ink-soft:#4f5966;
+--ink-faint:#626b75;
+--line:#d5d9d2;
+--line-strong:#b8beb6;
+--slate:#1e293b;
+--slate-hover:#334155;
+--green:#16713c;
+--green-soft:#e8f3eb;
+--yellow:#875100;
+--yellow-bright:#f59e0b;
+--yellow-soft:#fff4d8;
+--red:#b42318;
+--red-soft:#fff0ed;
+--radius:8px;
+--font-sans:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+--font-mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-width:320px;background:var(--canvas);color:var(--ink);font-family:var(--font-sans);font-size:14px;line-height:1.5}
+body{min-height:100vh;min-height:100dvh}
+button{font:inherit;color:inherit}
+button,a{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--slate);outline-offset:3px}
+button svg{flex:0 0 auto}
+[hidden]{display:none!important}
+.app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.topbar{height:64px;min-height:64px;display:grid;grid-template-columns:240px minmax(0,1fr) auto;align-items:center;background:var(--paper);border-bottom:1px solid var(--line);position:relative;z-index:20}
+.brand{height:100%;display:flex;align-items:center;gap:12px;padding:0 20px;border-right:1px solid var(--line);white-space:nowrap}
+.brand-name{font-family:var(--font-mono);font-size:20px;font-weight:700;letter-spacing:.08em}
+.brand-sub{font-size:12px;color:var(--ink-soft);padding-left:12px;border-left:1px solid var(--line-strong)}
+.host-status{display:flex;align-items:center;gap:11px;padding:0 24px;min-width:0}
+.host-status .signal-dot{width:10px;height:10px}
+.host-copy{display:flex;align-items:baseline;gap:10px;min-width:0}
+.host-copy span{font-size:12px;color:var(--ink-soft)}
+.host-copy strong{font-family:var(--font-mono);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-actions{height:100%;display:flex;align-items:center;gap:16px;padding:0 20px}
+.demo-badge{display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;border:1px solid var(--line-strong);border-radius:4px;color:var(--ink-soft);background:var(--paper-subtle);font-size:12px;font-weight:600;white-space:nowrap}
+.pending-count{font-size:13px;color:var(--ink-soft);white-space:nowrap}
+.pending-count strong{font-family:var(--font-mono);font-size:16px;color:var(--ink);margin-right:4px}
+.connection-button{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:13px;font-weight:600;white-space:nowrap}
+.connection-button:hover{background:var(--paper-subtle);border-color:var(--line-strong)}
+.signal-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);flex:0 0 auto}
+.signal-dot.pending{background:var(--yellow-bright)}
+.signal-dot.offline{background:var(--red)}
+.signal-dot.neutral{background:var(--line-strong)}
+.offline-banner{min-height:44px;display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 20px;background:var(--red-soft);border-bottom:1px solid #e7b7b1;color:var(--red);font-size:13px;font-weight:500}
+.offline-banner button{min-height:44px;padding:0 8px;border:0;border-bottom:1px solid currentColor;background:transparent;color:var(--red);font-weight:700}
+.workspace{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 320px}
+.sidebar{height:calc(100vh - 64px);height:calc(100dvh - 64px);display:flex;flex-direction:column;background:#f7f8f5;border-right:1px solid var(--line);overflow-y:auto}
+.app.is-offline .sidebar{height:calc(100dvh - 108px)}
+.sidebar-inner{padding:24px 12px;flex:1}
+.section-label{display:flex;align-items:center;justify-content:space-between;min-height:24px;padding:0 8px;margin:0 0 12px;color:var(--ink-soft);font-size:12px;font-weight:700;letter-spacing:.08em}
+.section-label output{font-family:var(--font-mono);font-size:12px;letter-spacing:0;color:var(--ink)}
+.queue-list{display:flex;flex-direction:column;gap:8px}
+.queue-item{position:relative;width:100%;min-height:108px;padding:15px 12px 14px 17px;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;overflow:hidden}
+.queue-item::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;background:var(--yellow-bright)}
+.queue-item:hover{background:var(--paper);border-color:var(--line)}
+.queue-item[aria-pressed="true"]{background:var(--paper);border-color:var(--line-strong)}
+.queue-item[aria-pressed="true"]::after{content:"";position:absolute;right:10px;top:10px;width:6px;height:6px;border-radius:50%;background:var(--yellow-bright)}
+.queue-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.queue-agent{font-size:13px;font-weight:700}
+.queue-time{font-family:var(--font-mono);font-size:12px;color:var(--yellow);white-space:nowrap}
+.queue-tool{display:block;margin-bottom:4px;color:var(--ink-soft);font-size:12px}
+.queue-command{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:12px;color:var(--ink)}
+.queue-empty{padding:24px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--ink-soft);font-size:14px;text-align:center}
+.other-sessions{margin-top:28px}
+.idle-session{width:100%;min-height:56px;display:flex;align-items:center;gap:10px;padding:8px;border:0;background:transparent;text-align:left;border-radius:6px}
+.idle-session:hover{background:var(--paper)}
+.idle-session-copy{min-width:0;flex:1}
+.idle-session-copy strong{display:block;font-size:13px}
+.idle-session-copy span{display:block;color:var(--ink-soft);font-size:12px}
+.sidebar-footer{padding:16px 20px 20px;border-top:1px solid var(--line)}
+.host-meta{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;font-weight:700}
+.sidebar-footer p{margin:0;color:var(--ink-soft);font-size:12px;line-height:1.7}
+.mobile-queue{display:none}
+.main-panel{position:relative;height:calc(100vh - 64px);height:calc(100dvh - 64px);overflow-y:auto;background:var(--paper);border-left:3px solid var(--yellow-bright)}
+.app.is-offline .main-panel{height:calc(100dvh - 108px);border-left-color:var(--red)}
+.main-panel.is-empty{border-left-color:var(--green)}
+.main-inner{width:100%;max-width:920px;margin:0 auto;padding:30px 36px 24px}
+.request-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.eyebrow{margin:0 0 8px;color:var(--ink-soft);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.eyebrow span{font-family:var(--font-mono);font-weight:500;letter-spacing:0}
+h1{margin:0;font-size:32px;line-height:1.2;font-weight:650;letter-spacing:-.035em}
+.state-chip{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:1px solid #e2c37c;border-radius:4px;background:var(--yellow-soft);color:var(--yellow);font-size:12px;font-weight:700;white-space:nowrap}
+.request-subtitle{margin:10px 0 0;color:var(--ink-soft);font-size:14px}
+.request-subtitle strong{color:var(--ink);font-weight:650}
+.content-tabs{display:flex;gap:28px;margin-top:24px;border-bottom:1px solid var(--line)}
+.tab-button{position:relative;min-height:46px;padding:0 2px;border:0;background:transparent;color:var(--ink-soft);font-size:14px;font-weight:600}
+.tab-button:hover{color:var(--ink)}
+.tab-button[aria-selected="true"]{color:var(--ink)}
+.tab-button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--slate)}
+.tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}
+.command-panel{margin-top:24px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--paper-subtle);overflow:hidden}
+.command-toolbar{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;background:var(--paper);border-bottom:1px solid var(--line)}
+.tool-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.tool-tag{display:inline-flex;align-items:center;min-height:26px;padding:3px 8px;background:var(--slate);border-radius:4px;color:#fff;font-family:var(--font-mono);font-size:12px;font-weight:700;letter-spacing:.04em}
+.wait-label{font-family:var(--font-mono);font-size:12px;color:var(--yellow);white-space:nowrap}
+.copy-button{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;border:0;background:transparent;color:var(--ink-soft);font-size:12px;font-weight:600}
+.copy-button:hover{color:var(--ink);background:var(--paper-subtle)}
+.command-code{margin:0;padding:30px 24px;min-height:122px;display:flex;align-items:center;font-family:var(--font-mono);font-size:22px;line-height:1.55;font-weight:500;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.file-command{padding-top:22px;padding-bottom:22px;flex-direction:column;align-items:stretch;gap:18px}
+.file-path{font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.diff-block{display:block;padding:16px 18px;background:var(--paper);border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1.75;white-space:pre;overflow-x:auto}
+.diff-add{color:var(--green);background:var(--green-soft)}
+.diff-remove{color:var(--red);background:var(--red-soft)}
+.command-context{padding:16px 20px 18px;background:var(--paper);border-top:1px solid var(--line)}
+.command-context p{margin:0 0 14px;color:var(--ink-soft);font-size:14px}
+.path-row{display:flex;align-items:flex-start;gap:16px;font-size:12px}
+.path-row span{flex:0 0 auto;color:var(--ink-soft);padding-top:2px}
+.path-row code{font-family:var(--font-mono);font-size:12px;color:var(--ink);overflow-wrap:anywhere}
+.details-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 2px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink-soft);font-size:13px;font-weight:600;text-align:left}
+.details-toggle:hover{color:var(--ink)}
+.details-toggle svg{transition:transform .16s ease}
+.details-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.request-details{padding:18px 0 4px;border-bottom:1px solid var(--line)}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin:0}
+.detail-grid div{min-width:0}
+.detail-grid dt{margin-bottom:4px;color:var(--ink-soft);font-size:12px}
+.detail-grid dd{margin:0;font-size:14px;overflow-wrap:anywhere}
+.detail-grid dd.mono{font-family:var(--font-mono);font-size:12px}
+.mobile-context-note{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line);color:var(--ink-soft);font-size:12px}
+.action-dock{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:22px}
+.action-explanation{max-width:320px;margin:0;color:var(--ink-soft);font-size:14px;line-height:1.65}
+.action-buttons{display:flex;gap:12px;margin-left:auto}
+.decision-button{min-width:128px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:18px;padding:0 18px;border-radius:6px;font-size:14px;font-weight:700}
+.decision-button kbd{min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;border:1px solid currentColor;border-radius:3px;font-family:var(--font-mono);font-size:12px;font-weight:500;opacity:.8}
+.approve-button{border:1px solid var(--green);background:var(--green);color:#fff}
+.approve-button:hover:not(:disabled){background:#105c31;border-color:#105c31}
+.reject-button{border:1px solid var(--red);background:var(--paper);color:var(--red)}
+.reject-button:hover:not(:disabled){background:var(--red-soft)}
+.decision-button:disabled{border-color:var(--line-strong);background:#e7e9e5;color:#59616a}
+.decision-button:disabled kbd{opacity:.55}
+.action-dock.is-offline .action-explanation{color:var(--red)}
+.events-view{padding-top:8px}
+.event-row{display:grid;grid-template-columns:70px 16px minmax(0,1fr);gap:12px;min-height:78px}
+.event-time{padding-top:16px;font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}
+.event-marker{position:relative;display:flex;justify-content:center;padding-top:21px}
+.event-marker::after{content:"";position:absolute;top:31px;bottom:0;width:1px;background:var(--line)}
+.event-row:last-child .event-marker::after{display:none}
+.event-marker .signal-dot{width:8px;height:8px;z-index:1}
+.event-copy{padding:12px 0 18px;border-bottom:1px solid var(--line)}
+.event-row:last-child .event-copy{border-bottom:0}
+.event-copy strong{display:block;margin-bottom:4px;font-size:14px}
+.event-copy span{display:block;color:var(--ink-soft);font-size:14px}
+.empty-state{min-height:calc(100dvh - 180px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;max-width:600px;margin:0 auto}
+.empty-state .state-chip{border-color:#a9cdb4;background:var(--green-soft);color:var(--green);margin-bottom:20px}
+.empty-state h1{font-size:36px;margin-bottom:14px}
+.empty-state>p{max-width:480px;margin:0;color:var(--ink-soft);font-size:15px;line-height:1.8}
+.empty-summary{width:100%;display:flex;gap:24px;margin:28px 0;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--ink-soft);font-size:14px}
+.empty-summary strong{color:var(--ink);font-family:var(--font-mono);margin-right:5px}
+.reset-button{min-height:48px;padding:0 20px;border:1px solid var(--slate);border-radius:6px;background:var(--slate);color:#fff;font-weight:700}
+.reset-button:hover{background:var(--slate-hover)}
+.context-panel{height:calc(100vh - 64px);height:calc(100dvh - 64px);overflow-y:auto;background:#f7f8f5;border-left:1px solid var(--line);padding:26px 24px 20px}
+.app.is-offline .context-panel{height:calc(100dvh - 108px)}
+.context-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+.context-heading h2{margin:0;font-size:14px;font-weight:700}
+.context-heading span{font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}
+.context-section{padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.context-section h3{margin:0 0 14px;font-size:12px;color:var(--ink-soft);letter-spacing:.06em}
+.context-agent{margin:0 0 16px;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.context-list{display:grid;gap:12px;margin:0}
+.context-list div{display:grid;grid-template-columns:68px minmax(0,1fr);gap:12px;font-size:12px}
+.context-list dt{color:var(--ink-soft)}
+.context-list dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.context-list dd.mono{font-family:var(--font-mono);font-size:12px}
+.timeline{display:flex;flex-direction:column}
+.timeline-item{position:relative;display:grid;grid-template-columns:10px minmax(0,1fr);gap:12px;padding-bottom:18px}
+.timeline-item::before{content:"";position:absolute;left:4px;top:13px;bottom:0;width:1px;background:var(--line-strong)}
+.timeline-item:last-child{padding-bottom:0}
+.timeline-item:last-child::before{display:none}
+.timeline-item .signal-dot{width:9px;height:9px;margin-top:5px;z-index:1}
+.timeline-copy time{display:block;margin-bottom:3px;color:var(--ink-soft);font-family:var(--font-mono);font-size:12px}
+.timeline-copy strong{display:block;margin-bottom:3px;font-size:12px;font-weight:650}
+.timeline-copy span{display:block;color:var(--ink-soft);font-size:12px;line-height:1.6}
+.text-button{min-height:44px;display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:0;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.text-button:hover{color:var(--green)}
+.context-footnote{margin:0;color:var(--ink-soft);font-size:12px;line-height:1.75}
+.toast{position:fixed;right:24px;bottom:24px;z-index:60;width:min(400px,calc(100vw - 32px));display:grid;grid-template-columns:24px minmax(0,1fr) 44px;gap:12px;align-items:start;padding:16px;background:var(--paper);border:1px solid var(--line-strong);border-left:4px solid var(--green);border-radius:8px;box-shadow:0 10px 30px rgba(24,34,52,.12)}
+.toast.rejected{border-left-color:var(--red)}
+.toast.neutral{border-left-color:var(--slate)}
+.toast-icon{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--green-soft);color:var(--green);margin-top:1px}
+.toast.rejected .toast-icon{background:var(--red-soft);color:var(--red)}
+.toast.neutral .toast-icon{background:var(--paper-subtle);color:var(--slate)}
+.toast-copy strong{display:block;margin-bottom:3px;font-size:14px}
+.toast-copy span{display:block;color:var(--ink-soft);font-size:14px;line-height:1.6}
+.toast-close{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:-8px -8px 0 0;border:0;background:transparent;color:var(--ink-soft);border-radius:4px}
+.toast-close:hover{background:var(--paper-subtle);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(min-width:1600px){.workspace{grid-template-columns:240px minmax(0,1fr) 352px}.main-inner{padding-left:48px;padding-right:48px}.command-code{font-size:24px;min-height:144px}}
+@media(max-width:1180px){.workspace{grid-template-columns:216px minmax(0,1fr) 280px}.topbar{grid-template-columns:216px minmax(0,1fr) auto}.brand{padding:0 16px}.brand-sub{display:none}.top-actions{gap:10px;padding:0 14px}.demo-badge{display:none}.main-inner{padding-left:26px;padding-right:26px}.context-panel{padding-left:20px;padding-right:20px}.action-dock{align-items:flex-start;flex-direction:column;gap:14px}.action-buttons{width:100%;margin:0}.decision-button{flex:1}.command-code{font-size:19px}}
+@media(max-width:900px){.workspace{grid-template-columns:200px minmax(0,1fr)}.topbar{grid-template-columns:200px minmax(0,1fr) auto}.context-panel{display:none}.host-copy span{display:none}.pending-count{display:none}.main-inner{padding:26px 24px 22px}.action-dock{flex-direction:column}.request-heading{gap:12px}.request-subtitle{font-size:14px}}
+@media(max-width:700px){html,body{font-size:16px}.app{display:block}.topbar{height:60px;min-height:60px;grid-template-columns:minmax(0,1fr) auto;position:sticky;top:0}.brand{border-right:0;padding:0 16px;gap:8px}.brand-name{font-size:18px}.brand-sub{display:block;font-size:12px;padding-left:9px}.host-status{display:none}.top-actions{padding:0 10px;gap:4px}.connection-button{min-width:44px;min-height:44px;padding:0 10px;border:0;font-size:12px}.connection-button .signal-dot{width:9px;height:9px}.connection-button .connection-long{display:none}.demo-badge{display:inline-flex;min-height:26px;padding:3px 7px;font-size:12px}.offline-banner{justify-content:space-between;gap:8px;padding:8px 16px;font-size:12px}.offline-banner button{min-height:44px;white-space:nowrap}.workspace{display:block}.sidebar,.context-panel{display:none}.mobile-queue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 16px;background:#f7f8f5;border-bottom:1px solid var(--line)}.mobile-queue:empty{display:none}.mobile-queue-button{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:left}.mobile-queue-button[aria-pressed="true"]{border-color:var(--slate);box-shadow:inset 3px 0 0 var(--yellow-bright)}.mobile-queue-button strong{font-size:13px}.mobile-queue-button span{font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}.main-panel,.app.is-offline .main-panel{height:auto;min-height:0;overflow:visible;border-left-width:3px}.main-inner{padding:16px 18px 76px}.request-heading{align-items:flex-start;gap:10px}h1{font-size:28px}.eyebrow{font-size:12px;margin-bottom:7px}.state-chip{min-height:30px;padding:3px 8px;font-size:12px}.request-subtitle{margin-top:9px;font-size:16px;line-height:1.7}.content-tabs{margin-top:20px;gap:26px}.tab-button{min-height:48px;font-size:15px}.command-panel{margin-top:20px}.command-toolbar{padding:0 10px 0 12px;min-height:48px}.tool-tag{font-size:12px}.wait-label{font-size:12px}.copy-button{min-width:44px;min-height:44px}.copy-button span{display:none}.command-code{min-height:116px;padding:24px 18px;font-size:18px;line-height:1.65}.file-command{padding-top:20px;padding-bottom:20px}.file-path{font-size:16px}.diff-block{padding:14px;font-size:12px}.command-context{padding:16px}.command-context p{font-size:16px;line-height:1.75}.path-row{flex-direction:column;gap:5px;font-size:13px}.path-row code{font-size:12px}.details-toggle{min-height:50px;font-size:14px}.detail-grid{grid-template-columns:1fr;gap:14px}.detail-grid dt{font-size:13px}.detail-grid dd,.detail-grid dd.mono{font-size:16px}.mobile-context-note{font-size:16px}.action-dock{position:fixed;left:0;right:0;bottom:0;z-index:40;display:block;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line-strong)}.action-explanation{display:none}.action-buttons{display:grid;grid-template-columns:1fr 1.35fr;gap:10px}.decision-button{min-width:0;min-height:52px;padding:0 14px;font-size:16px;gap:14px}.decision-button kbd{display:none}.reject-button{order:0}.approve-button{order:1}.events-view{padding-top:6px}.event-row{grid-template-columns:58px 14px minmax(0,1fr);gap:9px;min-height:88px}.event-time{font-size:12px}.event-copy strong{font-size:15px}.event-copy span{font-size:16px}.empty-state{min-height:calc(100dvh - 270px);padding:32px 0}.empty-state h1{font-size:30px}.empty-state>p{font-size:16px}.empty-summary{gap:18px;flex-wrap:wrap;font-size:16px}.reset-button{width:100%;min-height:52px;font-size:16px}.toast{right:16px;bottom:calc(92px + env(safe-area-inset-bottom));padding:14px;grid-template-columns:22px minmax(0,1fr) 44px}.toast-copy strong{font-size:16px}.toast-copy span{font-size:16px}.app.is-empty .main-inner{padding-bottom:128px}.app.is-empty .main-panel::after{content:"";position:fixed;left:0;right:0;bottom:0;height:88px;background:var(--paper);border-top:1px solid var(--line-strong);z-index:39}.app.is-empty .empty-state .reset-button{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;width:calc(100% - 32px)}}
+@media(max-width:390px){.brand-sub{display:none}.demo-badge{font-size:12px}.main-inner{padding-left:16px;padding-right:16px}.request-heading{display:block}.request-heading .state-chip{margin-top:12px}.command-code{font-size:17px}.action-buttons{grid-template-columns:1fr 1.25fr}.toast{width:calc(100vw - 32px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<header class="topbar">
+<div class="brand"><span class="brand-name">MACC</span><span class="brand-sub">多 Agent 审批中心</span></div>
+<div class="host-status"><span class="signal-dot" id="hostSignal"></span><div class="host-copy"><span>本地控制</span><strong>approval-workstation</strong></div></div>
+<div class="top-actions"><span class="demo-badge">交互演示数据</span><span class="pending-count"><strong id="headerCount">2</strong> 待审批</span><button class="connection-button" id="connectionButton" type="button" aria-label="断开演示连接" title="点击切换断网演示"><span class="signal-dot" id="connectionSignal"></span><span id="connectionLabel">已连接</span><span class="connection-long" id="connectionHint">· 本地</span></button></div>
+</header>
+<div class="offline-banner" id="offlineBanner" role="status" hidden><span>连接已断开，审批操作已暂停，当前内容可能不是最新。</span><button type="button" id="reconnectButton">重新连接</button></div>
+<div class="workspace">
+<aside class="sidebar" aria-label="审批队列">
+<div class="sidebar-inner">
+<div class="section-label"><span>待审批队列</span><output id="queueCount">02</output></div>
+<div class="queue-list" id="queueList"></div>
+<div class="other-sessions">
+<div class="section-label"><span>其他会话</span><output>01</output></div>
+<button class="idle-session" type="button" id="idleSessionButton" title="查看 CodeBuddy 会话状态"><span class="signal-dot"></span><span class="idle-session-copy"><strong>CodeBuddy</strong><span>空闲 · 无待处理请求</span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+</div>
+</div>
+<div class="sidebar-footer"><div class="host-meta"><span class="signal-dot" id="sidebarSignal"></span><span id="sidebarStatus">本地服务正常</span></div><p>3 个 Agent 会话<br>仅逐条审批，不批量放行</p></div>
+</aside>
+<main class="main-panel" id="mainPanel" tabindex="-1">
+<nav class="mobile-queue" id="mobileQueue" aria-label="切换待审批请求"></nav>
+<div class="main-inner" id="approvalLayout">
+<div class="request-heading">
+<div><p class="eyebrow">当前审批 <span id="requestNumber">/ REQ-0248</span></p><h1>等待你的决定</h1><p class="request-subtitle" id="requestSubtitle"></p></div>
+<span class="state-chip"><span class="signal-dot pending"></span><span id="pendingStateLabel">待审批</span></span>
+</div>
+<div class="content-tabs" role="tablist" aria-label="请求内容">
+<button class="tab-button" id="approvalTab" type="button" role="tab" aria-selected="true" aria-controls="approvalTabPanel" data-tab="approval">审批命令</button>
+<button class="tab-button" id="eventsTab" type="button" role="tab" aria-selected="false" aria-controls="eventsTabPanel" data-tab="events" tabindex="-1">事件流<span class="tab-count" id="eventCount">04</span></button>
+</div>
+<section id="approvalTabPanel" role="tabpanel" aria-labelledby="approvalTab">
+<div class="command-panel">
+<div class="command-toolbar"><div class="tool-identity"><span class="tool-tag" id="toolTag">BASH</span><span class="wait-label" id="waitLabel">等待 02:18</span></div><button class="copy-button" id="copyButton" type="button" aria-label="复制请求命令"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copyLabel">复制</span></button></div>
+<pre class="command-code" id="commandCode"><code id="commandText"></code></pre>
+<div class="command-context"><p id="commandDescription"></p><div class="path-row"><span>工作目录</span><code id="workdirText"></code></div></div>
+</div>
+<button class="details-toggle" id="detailsToggle" type="button" aria-expanded="false" aria-controls="requestDetails"><span>查看请求详情</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<div class="request-details" id="requestDetails" hidden><dl class="detail-grid"><div><dt>请求 ID</dt><dd class="mono" id="detailRequestId"></dd></div><div><dt>事件 ID</dt><dd class="mono" id="detailEventId"></dd></div><div><dt>会话</dt><dd class="mono" id="detailSession"></dd></div><div><dt>审批策略</dt><dd>仅当前工具调用</dd></div></dl><p class="mobile-context-note">主机 approval-workstation · 本地终端<br>上下文与事件记录均为交互演示数据。</p></div>
+</section>
+<section class="events-view" id="eventsTabPanel" role="tabpanel" aria-labelledby="eventsTab" hidden><div id="fullEventList"></div></section>
+<div class="action-dock" id="actionDock"><p class="action-explanation" id="actionExplanation">只处理当前请求，不会自动批准后续命令。键盘可按 A 批准、R 拒绝。</p><div class="action-buttons"><button class="decision-button reject-button" id="rejectButton" type="button"><span>拒绝</span><kbd>R</kbd></button><button class="decision-button approve-button" id="approveButton" type="button"><span>批准</span><kbd>A</kbd></button></div></div>
+</div>
+<section class="main-inner empty-state" id="emptyState" hidden><span class="state-chip"><span class="signal-dot"></span>队列正常</span><h1>审批队列已清空</h1><p>两条演示请求均已处理。新的 Agent 请求会出现在这里，你可以重新载入演示继续体验。</p><div class="empty-summary"><span><strong id="approvedSummary">1</strong> 已批准</span><span><strong id="rejectedSummary">1</strong> 已拒绝</span><span><strong>0</strong> 等待中</span></div><button class="reset-button" id="resetButton" type="button">重置交互演示</button></section>
+</main>
+<aside class="context-panel" aria-label="会话上下文">
+<div class="context-heading"><h2 id="contextTitle">会话上下文</h2><span id="contextSessionId">claude-7F2A</span></div>
+<div id="requestContext">
+<section class="context-section"><h3>当前会话</h3><p class="context-agent" id="contextAgent"></p><dl class="context-list"><div><dt>主机</dt><dd class="mono">workstation-01</dd></div><div><dt>来源</dt><dd>本地终端</dd></div><div><dt>工具</dt><dd class="mono" id="contextTool"></dd></div><div><dt>权限</dt><dd>单次人工审批</dd></div></dl></section>
+<section class="context-section"><h3>最近事件</h3><div class="timeline" id="contextTimeline"></div><button class="text-button" id="viewAllEvents" type="button">查看完整事件流<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></section>
+</div>
+<div id="emptyContext" hidden><section class="context-section"><h3>本地主机</h3><p class="context-agent">运行正常</p><dl class="context-list"><div><dt>活动会话</dt><dd>3 个</dd></div><div><dt>待审批</dt><dd>0 条</dd></div><div><dt>连接</dt><dd>本地服务正常</dd></div></dl></section><section class="context-section"><h3>处理记录</h3><div class="timeline" id="decisionTimeline"></div></section></div>
+<p class="context-footnote">演示环境不会执行命令或修改文件。<br>正式实现接入现有 /api/hooks/* 接口。</p>
+</aside>
+</div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><div class="toast-icon" id="toastIcon"></div><div class="toast-copy"><strong id="toastTitle"></strong><span id="toastMessage"></span></div><button class="toast-close" id="toastClose" type="button" aria-label="关闭反馈"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<script>
+const seedRequests=[
+{id:"REQ-0248",agent:"Claude Code",tool:"Bash",command:"npm test -- --runInBand",workdir:"/home/dev/workspaces/macc",wait:138,description:"运行项目测试并串行执行测试套件，确认最近的状态管理改动。",session:"claude-7F2A",eventId:"evt_01J8M7B4N2Q8",events:[{time:"14:32:08",title:"会话已连接",detail:"Claude Code · 本地终端",status:"ok"},{time:"14:33:40",title:"读取 package.json",detail:"Read · 24 ms",status:"neutral"},{time:"14:34:22",title:"工具调用已拦截",detail:"Bash · 需要人工审批",status:"pending"},{time:"14:34:26",title:"等待你的决定",detail:"REQ-0248 · 仅当前调用",status:"pending"}]},
+{id:"REQ-0249",agent:"Codex",tool:"Edit",file:"src/approval/policy.ts",command:"src/approval/policy.ts",workdir:"/home/dev/workspaces/macc",wait:74,description:"更新审批策略，将文件编辑操作纳入人工确认范围。",session:"codex-91BD",eventId:"evt_01J8M7D9K6P3",diff:"@@ -18,7 +18,7 @@\n export function requiresApproval(tool: string) {\n-  return tool === \"Bash\";\n+  return [\"Bash\", \"Edit\"].includes(tool);\n }",events:[{time:"14:33:02",title:"会话已连接",detail:"Codex · 本地终端",status:"ok"},{time:"14:33:51",title:"读取审批策略",detail:"Read · src/approval/policy.ts",status:"neutral"},{time:"14:35:18",title:"文件修改已拦截",detail:"Edit · 需要人工审批",status:"pending"},{time:"14:35:22",title:"等待你的决定",detail:"REQ-0249 · 仅当前修改",status:"pending"}]}
+];
+const state={requests:[],selectedId:null,tab:"approval",expanded:false,online:true,decisions:[],toastTimer:null};
+const $=id=>document.getElementById(id);
+const cloneSeed=()=>JSON.parse(JSON.stringify(seedRequests));
+const icons={check:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',stop:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',info:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>'};
+function currentRequest(){return state.requests.find(request=>request.id===state.selectedId)||null}
+function formatWait(seconds){return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0")}
+function dot(status){return '<span class="signal-dot '+(status==="pending"?"pending":status==="offline"?"offline":status==="neutral"?"neutral":"")+'"></span>'}
+function renderQueue(){
+const list=$("queueList");
+$("queueCount").textContent=String(state.requests.length).padStart(2,"0");
+$("headerCount").textContent=state.requests.length;
+list.innerHTML=state.requests.length?state.requests.map(request=>'<button class="queue-item" type="button" data-request="'+request.id+'" aria-pressed="'+(request.id===state.selectedId)+'"><span class="queue-topline"><strong class="queue-agent">'+request.agent+'</strong><span class="queue-time">'+formatWait(request.wait)+'</span></span><span class="queue-tool">'+request.tool+' · '+request.id+'</span><code class="queue-command">'+request.command+'</code></button>').join(""):'<div class="queue-empty">没有等待处理的请求</div>';
+list.querySelectorAll("[data-request]").forEach(button=>button.addEventListener("click",()=>selectRequest(button.dataset.request)));
+$("mobileQueue").innerHTML=state.requests.map(request=>'<button class="mobile-queue-button" type="button" data-mobile-request="'+request.id+'" aria-pressed="'+(request.id===state.selectedId)+'"><strong>'+request.tool+'</strong><span>'+request.agent+'</span></button>').join("");
+$("mobileQueue").querySelectorAll("[data-mobile-request]").forEach(button=>button.addEventListener("click",()=>selectRequest(button.dataset.mobileRequest)));
+}
+function renderCommand(request){
+$("toolTag").textContent=request.tool.toUpperCase();
+$("waitLabel").textContent="等待 "+formatWait(request.wait);
+$("commandDescription").textContent=request.description;
+$("workdirText").textContent=request.workdir;
+$("detailRequestId").textContent=request.id;
+$("detailEventId").textContent=request.eventId;
+$("detailSession").textContent=request.session;
+$("requestDetails").hidden=!state.expanded;
+$("detailsToggle").setAttribute("aria-expanded",String(state.expanded));
+$("detailsToggle").querySelector("span").textContent=state.expanded?"收起请求详情":"查看请求详情";
+const code=$("commandCode");
+code.className="command-code"+(request.tool==="Edit"?" file-command":"");
+if(request.tool==="Edit"){
+code.innerHTML='<code class="file-path">'+request.file+'</code><code class="diff-block">'+request.diff.split("\n").map(line=>{const cls=line.startsWith("+")?' class="diff-add"':line.startsWith("-")?' class="diff-remove"':"";return '<span'+cls+'>'+line+'</span>'}).join("\n")+'</code>';
+$("copyButton").setAttribute("aria-label","复制文件路径");
+}else{
+code.innerHTML='<code id="commandText"></code>';
+$("commandText").textContent=request.command;
+$("copyButton").setAttribute("aria-label","复制请求命令");
+}
+}
+function eventMarkup(events,full){
+return events.map(event=>'<div class="'+(full?"event-row":"timeline-item")+'">'+(full?'<time class="event-time">'+event.time+'</time><div class="event-marker">'+dot(event.status)+'</div>':dot(event.status))+'<div class="'+(full?"event-copy":"timeline-copy")+'">'+(full?"":'<time>'+event.time+'</time>')+'<strong>'+event.title+'</strong><span>'+event.detail+'</span></div></div>').join("");
+}
+function renderEvents(request){
+$("eventCount").textContent=String(request.events.length).padStart(2,"0");
+$("fullEventList").innerHTML=eventMarkup(request.events,true);
+$("contextTimeline").innerHTML=eventMarkup(request.events.slice(-3),false);
+}
+function renderContext(request){
+$("requestContext").hidden=!request;
+$("emptyContext").hidden=!!request;
+if(request){
+$("contextTitle").textContent="会话上下文";
+$("contextSessionId").textContent=request.session;
+$("contextAgent").textContent=request.agent;
+$("contextTool").textContent=request.tool;
+}else{
+$("contextTitle").textContent="主机上下文";
+$("contextSessionId").textContent="local";
+$("decisionTimeline").innerHTML=state.decisions.slice().reverse().map(decision=>'<div class="timeline-item">'+dot(decision.action==="rejected"?"offline":"ok")+'<div class="timeline-copy"><time>刚刚</time><strong>'+(decision.action==="approved"?"已批准 ":"已拒绝 ")+decision.id+'</strong><span>'+decision.agent+' · '+decision.tool+' · 演示记录</span></div></div>').join("");
+}
+}
+function renderTabs(){
+const approval=state.tab==="approval";
+$("approvalTab").setAttribute("aria-selected",String(approval));
+$("eventsTab").setAttribute("aria-selected",String(!approval));
+$("approvalTab").tabIndex=approval?0:-1;
+$("eventsTab").tabIndex=approval?-1:0;
+$("approvalTabPanel").hidden=!approval;
+$("eventsTabPanel").hidden=approval;
+}
+function renderConnection(){
+$("app").classList.toggle("is-offline",!state.online);
+$("offlineBanner").hidden=state.online;
+$("connectionSignal").className="signal-dot"+(state.online?"":" offline");
+$("hostSignal").className="signal-dot"+(state.online?"":" offline");
+$("sidebarSignal").className="signal-dot"+(state.online?"":" offline");
+$("connectionLabel").textContent=state.online?"已连接":"已断网";
+$("connectionHint").textContent=state.online?"· 本地":"· 演示";
+$("connectionButton").setAttribute("aria-label",state.online?"断开演示连接":"恢复演示连接");
+$("sidebarStatus").textContent=state.online?"本地服务正常":"本地服务已断开";
+$("approveButton").disabled=!state.online||!currentRequest();
+$("rejectButton").disabled=!state.online||!currentRequest();
+$("actionDock").classList.toggle("is-offline",!state.online);
+$("actionExplanation").textContent=state.online?"只处理当前请求，不会自动批准后续命令。键盘可按 A 批准、R 拒绝。":"连接已断开，恢复连接后才能作出审批决定。";
+$("pendingStateLabel").textContent=state.online?"待审批":"连接异常";
+document.querySelector(".request-heading .state-chip .signal-dot").className="signal-dot "+(state.online?"pending":"offline");
+}
+function render(){
+renderQueue();
+const request=currentRequest();
+$("approvalLayout").hidden=!request;
+$("emptyState").hidden=!!request;
+$("mainPanel").classList.toggle("is-empty",!request);
+$("app").classList.toggle("is-empty",!request);
+if(request){
+$("requestNumber").textContent="/ "+request.id;
+$("requestSubtitle").innerHTML="<strong>"+request.agent+"</strong> 请求使用 "+request.tool+" 工具 · "+request.session;
+renderCommand(request);
+renderEvents(request);
+renderTabs();
+}
+$("approvedSummary").textContent=state.decisions.filter(item=>item.action==="approved").length;
+$("rejectedSummary").textContent=state.decisions.filter(item=>item.action==="rejected").length;
+renderContext(request);
+renderConnection();
+}
+function selectRequest(id){
+if(!state.requests.some(request=>request.id===id))return;
+state.selectedId=id;
+state.tab="approval";
+state.expanded=false;
+hideToast();
+render();
+$("mainPanel").scrollTo({top:0,behavior:"smooth"});
+}
+function setTab(tab){
+if(!currentRequest())return;
+state.tab=tab;
+renderTabs();
+}
+function decide(action){
+const request=currentRequest();
+if(!request||!state.online)return;
+state.decisions.push({id:request.id,agent:request.agent,tool:request.tool,action:action==="approved"?"approved":"rejected"});
+state.requests=state.requests.filter(item=>item.id!==request.id);
+state.selectedId=state.requests[0]?.id||null;
+state.tab="approval";
+state.expanded=false;
+render();
+showToast(action==="approved"?"请求已批准":"请求已拒绝",request.id+" 已移出队列 · 演示模式未执行任何操作",action==="approved"?"approved":"rejected");
+}
+function showToast(title,message,type="neutral"){
+clearTimeout(state.toastTimer);
+$("toast").className="toast "+type;
+$("toastTitle").textContent=title;
+$("toastMessage").textContent=message;
+$("toastIcon").innerHTML=type==="approved"?icons.check:type==="rejected"?icons.stop:icons.info;
+$("toast").hidden=false;
+state.toastTimer=setTimeout(hideToast,5000);
+}
+function hideToast(){clearTimeout(state.toastTimer);$("toast").hidden=true}
+function setOnline(online){
+state.online=online;
+render();
+showToast(online?"连接已恢复":"连接已断开",online?"审批操作已恢复，可继续处理当前请求。":"已暂停批准与拒绝，队列内容仍可查看。","neutral");
+}
+async function copyCommand(){
+const request=currentRequest();
+if(!request)return;
+const text=request.tool==="Edit"?request.file:request.command;
+try{
+if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}else{const area=document.createElement("textarea");area.value=text;area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();document.execCommand("copy");area.remove()}
+$("copyLabel").textContent="已复制";
+showToast("已复制到剪贴板",text,"neutral");
+setTimeout(()=>{$("copyLabel").textContent="复制"},1800);
+}catch(error){showToast("无法自动复制","请选中命令后手动复制。","neutral")}
+}
+function resetDemo(){
+state.requests=cloneSeed();
+state.selectedId=state.requests[0].id;
+state.tab="approval";
+state.expanded=false;
+state.decisions=[];
+render();
+showToast("演示已重置","已恢复 2 条待审批请求，不会执行真实操作。","neutral");
+}
+$("connectionButton").addEventListener("click",()=>setOnline(!state.online));
+$("reconnectButton").addEventListener("click",()=>setOnline(true));
+$("approveButton").addEventListener("click",()=>decide("approved"));
+$("rejectButton").addEventListener("click",()=>decide("rejected"));
+$("detailsToggle").addEventListener("click",()=>{state.expanded=!state.expanded;const request=currentRequest();if(request)renderCommand(request)});
+$("copyButton").addEventListener("click",copyCommand);
+$("toastClose").addEventListener("click",hideToast);
+$("resetButton").addEventListener("click",resetDemo);
+$("viewAllEvents").addEventListener("click",()=>{setTab("events");$("eventsTab").focus()});
+$("idleSessionButton").addEventListener("click",()=>showToast("CodeBuddy 当前空闲","该会话没有待审批请求，连接状态正常。","neutral"));
+document.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>setTab(button.dataset.tab)));
+document.querySelector(".content-tabs").addEventListener("keydown",event=>{if(event.key==="ArrowRight"||event.key==="ArrowLeft"){event.preventDefault();const next=state.tab==="approval"?"events":"approval";setTab(next);$(next==="approval"?"approvalTab":"eventsTab").focus()}});
+document.addEventListener("keydown",event=>{
+if(event.altKey||event.ctrlKey||event.metaKey||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))return;
+if(event.key.toLowerCase()==="a"&&currentRequest()&&state.online){event.preventDefault();decide("approved")}
+if(event.key.toLowerCase()==="r"&&currentRequest()&&state.online){event.preventDefault();decide("rejected")}
+if(event.key==="Escape")hideToast();
+});
+window.addEventListener("offline",()=>setOnline(false));
+state.requests=cloneSeed();
+state.selectedId=state.requests[0].id;
+render();
+</script>
+</body>
+</html>

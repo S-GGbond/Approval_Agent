@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>MACC · 多 Agent 审批中心</title>
+<style>
+:root{--bg:#0f172a;--deep:#0b1120;--panel:#1e293b;--panel-soft:#162136;--border:#334155;--border-strong:#475569;--text:#e2e8f0;--muted:#94a3b8;--subtle:#aab6c8;--yellow:#f59e0b;--yellow-soft:#fbbf24;--green:#22c55e;--green-soft:#4ade80;--red:#ef4444;--red-soft:#fca5a5;--mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;--sans:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5}
+body{overflow:hidden}
+button,select{font:inherit}
+button{color:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.48}
+button,a,select{-webkit-tap-highlight-color:transparent}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+button{border:0}
+svg{display:block;width:18px;height:18px;flex:none}
+[hidden]{display:none!important}
+.app{height:100dvh;display:grid;grid-template-rows:64px minmax(0,1fr);background:var(--bg)}
+.topbar{display:flex;align-items:center;gap:20px;padding:0 22px;border-bottom:1px solid var(--border);background:var(--deep);z-index:20;min-width:0}
+.brand{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
+.brand-name{font-size:18px;font-weight:750;letter-spacing:.12em;color:#f8fafc}
+.brand-subtitle{color:var(--muted);font-size:13px;letter-spacing:.02em}
+.demo-badge{display:inline-flex;align-items:center;min-height:28px;padding:3px 9px;border:1px solid var(--border);border-radius:6px;color:var(--subtle);font-size:12px;white-space:nowrap}
+.demo-short{display:none}
+.topbar-spacer{flex:1}
+.host-summary{display:flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap;font-size:13px}
+.host-summary strong{color:var(--text);font-weight:550}
+.summary-divider{width:1px;height:18px;background:var(--border);margin:0 2px}
+.connection-button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);white-space:nowrap}
+.connection-button:hover{background:var(--panel)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.connection-button.is-offline{border-color:#7f1d1d;color:var(--red-soft);background:#2a1420}
+.connection-button.is-offline .status-dot{background:var(--red)}
+.connection-hint{font-size:12px;color:var(--muted)}
+.connection-button.is-offline .connection-hint{color:var(--red-soft)}
+.workspace{display:grid;grid-template-columns:286px minmax(440px,1fr) 324px;min-height:0;overflow:hidden}
+.queue-pane,.context-pane{background:var(--panel-soft);min-width:0;min-height:0}
+.queue-pane{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;border-right:1px solid var(--border)}
+.pane-header{min-height:68px;padding:16px 18px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pane-heading-group{display:flex;align-items:center;gap:9px}
+.pane-title{margin:0;font-size:15px;font-weight:650;letter-spacing:.01em;color:#f1f5f9}
+.count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:24px;padding:0 7px;border:1px solid var(--border-strong);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12px;background:var(--deep)}
+.pane-caption{font-size:12px;color:var(--muted)}
+.queue-filters{display:grid;grid-template-columns:.85fr 1fr 1.25fr;gap:4px;margin:0 14px 14px;padding:4px;background:var(--deep);border:1px solid var(--border);border-radius:8px}
+.filter-button{min-height:44px;padding:0 7px;border-radius:5px;background:transparent;color:var(--muted);font-size:13px;white-space:nowrap}
+.filter-button:hover{color:var(--text);background:var(--panel-soft)}
+.filter-button.is-active{background:var(--panel);color:var(--text);box-shadow:0 0 0 1px var(--border-strong)}
+.queue-list{padding:0 12px 16px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.queue-item{position:relative;width:100%;min-height:154px;padding:16px 14px 15px 17px;margin-bottom:10px;text-align:left;border:1px solid var(--border);border-radius:9px;background:var(--deep);color:var(--text);transition:border-color .16s ease,background .16s ease,opacity .2s ease,transform .2s ease}
+.queue-item:hover{border-color:var(--border-strong);background:#111c2e}
+.queue-item.is-selected{background:var(--panel);border-color:#64748b;box-shadow:inset 3px 0 0 var(--yellow)}
+.queue-item.is-leaving{opacity:0;transform:translateX(-10px)}
+.queue-item-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
+.agent-name{font-size:13px;font-weight:600;color:var(--subtle)}
+.wait-label{display:inline-flex;align-items:center;gap:6px;color:var(--yellow-soft);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wait-label::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--yellow)}
+.queue-item-title{display:block;margin:0 0 7px;font-size:15px;line-height:1.45;font-weight:600;color:#f1f5f9}
+.queue-command{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:13px;color:var(--subtle)}
+.queue-item-bottom{display:flex;align-items:center;gap:7px;margin-top:14px;color:var(--muted);font-size:12px}
+.tool-tag{display:inline-flex;align-items:center;min-height:23px;padding:2px 7px;border:1px solid var(--border);border-radius:5px;color:var(--subtle);font-family:var(--mono);font-size:12px}
+.queue-empty{padding:32px 18px;text-align:center;color:var(--muted)}
+.queue-empty strong{display:block;color:var(--text);margin-bottom:7px;font-size:14px}
+.queue-footer{padding:14px 16px 16px;border-top:1px solid var(--border);background:var(--deep)}
+.demo-note{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;color:var(--muted);font-size:12px}
+.text-button{min-height:44px;padding:0 10px;background:transparent;color:var(--text);border-radius:6px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--border-strong)}
+.text-button:hover{background:var(--panel)}
+.host-card{display:flex;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--border)}
+.host-card .status-dot{width:7px;height:7px}
+.host-name{min-width:0;flex:1}
+.host-name strong{display:block;font-size:13px;font-weight:550;color:var(--text);overflow:hidden;text-overflow:ellipsis}
+.host-name span{font-size:12px;color:var(--muted)}
+.approval-pane{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--bg);position:relative}
+.waiting-band{min-height:56px;padding:10px 26px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--yellow);color:#172033;border-bottom:1px solid #d97706}
+.waiting-state{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;letter-spacing:.01em}
+.waiting-beacon{width:12px;height:12px;border:3px solid #172033;border-radius:50%;background:transparent;box-shadow:0 0 0 2px rgba(23,32,51,.2)}
+.waiting-time{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.waiting-band.is-offline{background:#450a0a;color:var(--red-soft);border-bottom-color:var(--red)}
+.waiting-band.is-offline .waiting-beacon{border-color:var(--red-soft);box-shadow:0 0 0 2px rgba(252,165,165,.16)}
+.waiting-band.is-resolved{background:#14532d;color:#dcfce7;border-bottom-color:var(--green)}
+.waiting-band.is-resolved .waiting-beacon{border-color:#dcfce7;background:var(--green);box-shadow:none}
+.detail-scroll{min-height:0;overflow:auto;padding:26px 30px 30px;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:20px}
+.detail-eyebrow{margin:0 0 7px;color:var(--muted);font-size:12px;font-weight:550;letter-spacing:.08em;text-transform:uppercase}
+.detail-title{margin:0;color:#f8fafc;font-size:25px;line-height:1.3;letter-spacing:-.025em;font-weight:650}
+.request-id{padding-top:22px;color:var(--muted);font-family:var(--mono);font-size:12px;white-space:nowrap}
+.detail-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-7px 0 22px}
+.meta-chip{display:inline-flex;align-items:center;gap:6px;min-height:27px;padding:3px 8px;border:1px solid var(--border);border-radius:5px;color:var(--subtle);background:var(--panel-soft);font-size:12px}
+.meta-chip.mono{font-family:var(--mono)}
+.detail-tabs{display:flex;gap:22px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.detail-tab{position:relative;min-height:44px;padding:0 2px;background:transparent;color:var(--muted);font-weight:550}
+.detail-tab:hover{color:var(--text)}
+.detail-tab[aria-selected="true"]{color:var(--text)}
+.detail-tab[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--text)}
+.command-section{border:1px solid var(--border-strong);border-radius:10px;overflow:hidden;background:var(--deep)}
+.command-header{min-height:48px;padding:0 12px 0 16px;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border);background:var(--panel-soft)}
+.section-kicker{margin:0;color:var(--subtle);font-size:12px;font-weight:600;letter-spacing:.04em}
+.command-demo{font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--border);padding:1px 5px;border-radius:4px}
+.copy-button{margin-left:auto;display:flex;align-items:center;justify-content:center;gap:7px;min-width:82px;min-height:44px;padding:0 9px;background:transparent;border-radius:6px;color:var(--text)}
+.copy-button:hover{background:var(--panel)}
+.copy-button svg{width:16px;height:16px}
+.command-code{margin:0;padding:20px 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere;color:#f8fafc;font-family:var(--mono);font-size:16px;line-height:1.65;font-weight:500}
+.command-path{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:13px 16px;border-top:1px solid var(--border);color:var(--muted);font-size:14px}
+.command-path code{color:var(--subtle);font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+.edit-preview{border:1px solid var(--border);border-radius:8px;margin-top:14px;overflow:hidden}
+.edit-preview-row{display:grid;grid-template-columns:100px minmax(0,1fr);border-bottom:1px solid var(--border)}
+.edit-preview-row:last-child{border-bottom:0}
+.edit-preview-label{padding:12px 14px;background:var(--panel-soft);color:var(--muted);font-family:var(--mono);font-size:12px}
+.edit-preview-code{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);font-family:var(--mono);font-size:13px;background:var(--deep)}
+.agent-intent{padding:18px 0 4px}
+.agent-intent h2{margin:0 0 7px;font-size:14px;font-weight:600;color:var(--text)}
+.agent-intent p{margin:0;color:var(--subtle);font-size:14px;line-height:1.75}
+.disclosure{width:100%;min-height:48px;margin-top:14px;padding:0 2px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:transparent;border-top:1px solid var(--border);border-bottom:1px solid var(--border);color:var(--text);text-align:left}
+.disclosure:hover{color:#fff;background:rgba(30,41,59,.36)}
+.disclosure svg{transition:transform .16s ease}
+.disclosure[aria-expanded="true"] svg{transform:rotate(180deg)}
+.request-params{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border);border-top:0;border-radius:0 0 8px 8px;overflow:hidden}
+.param{padding:12px 14px;border-bottom:1px solid var(--border);background:var(--panel-soft)}
+.param:nth-child(odd){border-right:1px solid var(--border)}
+.param:nth-last-child(-n+2){border-bottom:0}
+.param dt{color:var(--muted);font-size:12px;margin-bottom:4px}
+.param dd{margin:0;color:var(--text);font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.raw-panel{margin:0;padding:20px;border:1px solid var(--border);border-radius:9px;background:var(--deep);color:var(--subtle);font-family:var(--mono);font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.raw-note{margin:0 0 12px;color:var(--muted);font-size:13px}
+.action-bar{min-height:92px;padding:16px 26px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-top:1px solid var(--border);background:var(--deep)}
+.action-note{color:var(--muted);font-size:12px;line-height:1.6}
+.action-note strong{display:block;color:var(--subtle);font-size:13px;font-weight:550}
+.action-buttons{display:flex;gap:10px;flex:none}
+.decision-button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 18px;border-radius:8px;font-weight:650;white-space:nowrap;transition:background .15s ease,border-color .15s ease}
+.reject-button{border:1px solid #7f1d1d;background:transparent;color:var(--red-soft)}
+.reject-button:hover:not(:disabled){background:#450a0a;border-color:var(--red)}
+.approve-button{border:1px solid var(--green);background:var(--green);color:#052e16;min-width:142px}
+.approve-button:hover:not(:disabled){background:var(--green-soft);border-color:var(--green-soft)}
+.key-hint{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:1px solid currentColor;border-radius:4px;font-family:var(--mono);font-size:12px;opacity:.75}
+.context-pane{display:grid;grid-template-rows:auto minmax(0,1fr) auto;border-left:1px solid var(--border)}
+.context-live{display:flex;align-items:center;gap:6px;color:var(--green-soft);font-size:12px;white-space:nowrap}
+.context-live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green)}
+.context-live.is-offline{color:var(--red-soft)}
+.context-live.is-offline::before{background:var(--red)}
+.context-scroll{padding:0 20px 22px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.session-card{padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--deep)}
+.session-agent{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.session-agent strong{font-size:15px;font-weight:600}
+.session-state{font-size:12px;color:var(--yellow-soft)}
+.session-row{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;margin-top:8px;font-size:12px}
+.session-row dt{color:var(--muted)}
+.session-row dd{margin:0;color:var(--subtle);font-family:var(--mono);overflow-wrap:anywhere}
+.timeline-section{margin-top:24px}
+.context-section-title{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px;font-size:13px;font-weight:600;color:var(--text)}
+.context-section-title span{font-size:12px;color:var(--muted);font-weight:400}
+.timeline{list-style:none;margin:0;padding:0}
+.timeline-item{position:relative;padding:0 0 21px 22px;border-left:1px solid var(--border);margin-left:5px}
+.timeline-item:last-child{padding-bottom:0;border-left-color:transparent}
+.timeline-marker{position:absolute;left:-5px;top:5px;width:9px;height:9px;border:2px solid var(--panel-soft);border-radius:50%;background:#64748b;box-shadow:0 0 0 1px #64748b}
+.timeline-item.is-waiting .timeline-marker{background:var(--yellow);box-shadow:0 0 0 1px var(--yellow)}
+.timeline-time{margin-bottom:4px;color:var(--muted);font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+.timeline-title{margin:0 0 4px;color:var(--text);font-size:13px;line-height:1.55}
+.timeline-meta{margin:0;color:var(--muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.timeline-item.is-waiting .timeline-title{color:var(--yellow-soft)}
+.assistant-message{padding:14px;border-left:2px solid var(--border-strong);background:var(--deep);color:var(--subtle);font-size:13px;line-height:1.75}
+.context-footer{padding:16px 20px;border-top:1px solid var(--border);background:var(--deep);color:var(--muted);font-size:12px;line-height:1.6}
+.context-footer strong{color:var(--text);font-weight:550}
+.context-placeholder{padding:36px 4px;color:var(--muted);text-align:center;line-height:1.8}
+.empty-state{height:100%;min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px}
+.empty-symbol{width:64px;height:64px;display:flex;align-items:center;justify-content:center;border:1px solid var(--green);border-radius:50%;color:var(--green-soft);margin-bottom:22px;background:#14532d}
+.empty-symbol svg{width:28px;height:28px}
+.empty-state h1{margin:0 0 10px;font-size:24px;letter-spacing:-.02em}
+.empty-state p{max-width:380px;margin:0;color:var(--muted);font-size:14px;line-height:1.75}
+.empty-stats{display:flex;gap:10px;margin:22px 0;color:var(--subtle);font-size:13px}
+.empty-stats span{padding:7px 11px;border:1px solid var(--border);border-radius:6px;background:var(--panel-soft)}
+.primary-neutral{min-height:46px;margin-top:6px;padding:0 18px;border:1px solid var(--border-strong);border-radius:8px;background:var(--panel);color:var(--text);font-weight:600}
+.primary-neutral:hover{background:#27364d}
+.mobile-tools{display:none}
+.drawer-close{display:none}
+.drawer-backdrop{display:none}
+.toast{position:fixed;z-index:100;left:50%;bottom:24px;transform:translate(-50%,18px);display:flex;align-items:center;gap:11px;max-width:min(560px,calc(100vw - 32px));min-height:52px;padding:12px 17px;border:1px solid var(--border-strong);border-radius:9px;background:var(--panel);color:var(--text);box-shadow:0 14px 40px rgba(0,0,0,.38);opacity:0;visibility:hidden;transition:opacity .18s ease,transform .18s ease,visibility .18s ease;font-size:14px}
+.toast.is-visible{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.toast.is-approved{border-color:#166534;background:#14532d;color:#dcfce7}
+.toast.is-rejected,.toast.is-error{border-color:#991b1b;background:#450a0a;color:#fee2e2}
+.toast svg{width:19px;height:19px}
+.offline-notice{display:flex;align-items:center;gap:10px;margin-bottom:18px;padding:12px 14px;border:1px solid #991b1b;border-radius:8px;background:#450a0a;color:#fee2e2;font-size:13px;line-height:1.6}
+@media(max-width:1180px){.workspace{grid-template-columns:258px minmax(400px,1fr) 286px}.brand-subtitle{display:none}.host-summary .host-extra{display:none}.detail-scroll{padding:24px}.action-bar{padding:16px 20px}.action-note{display:none}.action-buttons{width:100%}.decision-button{flex:1}.context-scroll{padding-left:16px;padding-right:16px}.pane-header{padding-left:14px;padding-right:14px}}
+@media(max-width:900px) and (min-width:761px){.workspace{grid-template-columns:240px minmax(0,1fr)}.context-pane{display:none}.topbar{gap:12px}.demo-badge{display:none}.detail-scroll{padding:22px}.request-id{display:none}}
+@media(max-width:760px){html,body{font-size:16px}.app{grid-template-rows:60px minmax(0,1fr)}.topbar{padding:0 12px;gap:9px}.brand-name{font-size:17px}.brand-subtitle,.host-summary,.summary-divider{display:none}.demo-badge{min-height:26px;padding:2px 7px;font-size:12px}.demo-full{display:none}.demo-short{display:inline}.topbar-spacer{flex:1}.connection-button{min-height:44px;padding:0 10px;gap:7px}.connection-hint{display:none}.connection-label{font-size:14px}.workspace{display:block;height:100%;overflow:hidden}.queue-pane,.context-pane{position:fixed;z-index:60;top:60px;bottom:0;width:min(92vw,380px);visibility:hidden;transition:transform .2s ease,visibility .2s ease;box-shadow:0 0 40px rgba(0,0,0,.48)}.queue-pane{left:0;transform:translateX(-102%);border-right:1px solid var(--border-strong)}.context-pane{right:0;transform:translateX(102%);border-left:1px solid var(--border-strong)}.queue-pane.is-open,.context-pane.is-open{visibility:visible;transform:translateX(0)}.drawer-backdrop{position:fixed;z-index:50;inset:60px 0 0;display:block;width:100%;height:auto;min-height:44px;background:rgba(2,6,23,.72);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s ease}.drawer-backdrop.is-visible{opacity:1;visibility:visible}.drawer-close{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:6px;background:transparent;color:var(--text)}.drawer-close:hover{background:var(--panel)}.pane-header{min-height:68px;padding:12px 14px 10px 18px}.pane-title{font-size:17px}.queue-filters{margin-left:16px;margin-right:16px}.filter-button{font-size:14px}.queue-list{padding-left:14px;padding-right:14px}.queue-item{min-height:164px;padding:17px 16px 16px 18px}.agent-name{font-size:14px}.wait-label{font-size:13px}.queue-item-title{font-size:17px}.queue-command{font-size:14px}.queue-item-bottom{font-size:13px}.tool-tag{font-size:12px}.demo-note{font-size:13px}.host-name strong{font-size:14px}.host-name span{font-size:13px}.approval-pane{height:100%;grid-template-rows:auto auto minmax(0,1fr) auto}.waiting-band{min-height:56px;padding:10px 16px;gap:8px}.waiting-state{font-size:16px;gap:8px}.waiting-beacon{width:11px;height:11px}.waiting-time{font-size:13px}.mobile-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--deep)}.mobile-tool-button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--panel-soft);color:var(--text);font-size:15px}.mobile-tool-button:hover{background:var(--panel)}.mobile-tool-button .count-badge{height:22px;min-width:23px}.detail-scroll{padding:20px 16px 26px}.detail-heading{margin-bottom:17px;gap:10px}.detail-eyebrow{font-size:12px;margin-bottom:6px}.detail-title{font-size:24px;line-height:1.35}.request-id{display:none}.detail-meta{margin-bottom:18px}.meta-chip{font-size:13px;min-height:29px}.detail-tabs{gap:24px;margin-bottom:18px}.detail-tab{font-size:16px;min-height:46px}.command-header{padding-left:13px}.section-kicker{font-size:13px}.copy-button{min-width:76px;font-size:14px}.command-code{padding:18px 15px;font-size:16px;line-height:1.7}.command-path{grid-template-columns:1fr;gap:5px;padding:13px 15px;font-size:14px}.command-path code{font-size:14px;line-height:1.6}.edit-preview-row{grid-template-columns:1fr}.edit-preview-label{padding:9px 13px;border-bottom:1px solid var(--border);font-size:12px}.edit-preview-code{padding:12px 13px;font-size:14px}.agent-intent{padding-top:18px}.agent-intent h2{font-size:16px}.agent-intent p{font-size:16px;line-height:1.75}.disclosure{min-height:50px;font-size:16px}.request-params{grid-template-columns:1fr}.param{padding:12px 13px}.param:nth-child(odd){border-right:0}.param:nth-last-child(-n+2){border-bottom:1px solid var(--border)}.param:last-child{border-bottom:0}.param dt{font-size:13px}.param dd{font-size:14px}.raw-note{font-size:14px}.raw-panel{padding:15px;font-size:14px}.action-bar{min-height:86px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));gap:10px}.action-buttons{gap:9px}.decision-button{min-height:50px;padding:0 14px;font-size:16px}.approve-button{min-width:0;flex:1.35}.reject-button{flex:1}.key-hint{display:none}.context-live{font-size:13px}.session-agent strong{font-size:16px}.session-state{font-size:13px}.session-row{grid-template-columns:70px minmax(0,1fr);font-size:14px;margin-top:10px}.context-section-title{font-size:15px}.timeline-title{font-size:15px}.timeline-meta{font-size:14px}.timeline-time{font-size:12px}.assistant-message{font-size:15px}.context-footer{font-size:13px}.empty-state{min-height:300px;padding:24px 16px}.empty-state h1{font-size:24px}.empty-state p{font-size:16px}.empty-stats{font-size:14px;flex-wrap:wrap;justify-content:center}.primary-neutral{min-height:48px;font-size:16px}.toast{bottom:102px;width:calc(100vw - 28px);max-width:none;font-size:15px;padding:13px 15px}.offline-notice{font-size:14px}.context-placeholder{font-size:16px}}
+@media(max-width:370px){.demo-badge{display:none}.waiting-time span:first-child{display:none}.detail-title{font-size:22px}.decision-button{padding:0 10px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+<div class="brand"><span class="brand-name">MACC</span><span class="brand-subtitle">多 Agent 审批中心</span></div>
+<span class="demo-badge"><span class="demo-full">交互演示数据</span><span class="demo-short">演示数据</span></span>
+<div class="topbar-spacer"></div>
+<div class="host-summary"><strong>dev-workstation</strong><span class="host-extra">· 1 台主机 / 2 个会话</span></div>
+<span class="summary-divider"></span>
+<button class="connection-button" id="connection-toggle" type="button" aria-pressed="false" title="点击模拟断网">
+<span class="status-dot"></span><span class="connection-label" id="connection-label">已连接</span><span class="connection-hint" id="connection-hint">模拟断网</span>
+</button>
+</header>
+<main class="workspace">
+<aside class="queue-pane" id="queue-pane" aria-label="审批队列">
+<div class="pane-header"><div class="pane-heading-group"><h2 class="pane-title">审批队列</h2><span class="count-badge" id="queue-count">2</span></div><button class="drawer-close" type="button" data-close-drawer aria-label="关闭审批队列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="queue-filters" role="group" aria-label="按 Agent 筛选">
+<button class="filter-button is-active" type="button" data-filter="all" aria-pressed="true">全部</button>
+<button class="filter-button" type="button" data-filter="Codex" aria-pressed="false">Codex</button>
+<button class="filter-button" type="button" data-filter="Claude Code" aria-pressed="false">Claude</button>
+</div>
+<div class="queue-list" id="queue-list"></div>
+<footer class="queue-footer">
+<div class="demo-note"><span>演示操作不会执行真实命令</span><button class="text-button" type="button" data-action="reset">重置</button></div>
+<div class="host-card"><span class="status-dot" id="host-status-dot"></span><div class="host-name"><strong>本机调度器</strong><span id="host-status-text">连接正常 · 最近同步 刚刚</span></div></div>
+</footer>
+</aside>
+<section class="approval-pane" id="approval-pane" aria-label="当前审批详情"></section>
+<aside class="context-pane" id="context-pane" aria-label="会话上下文">
+<div class="pane-header"><h2 class="pane-title">会话上下文</h2><div style="display:flex;align-items:center;gap:8px"><span class="context-live" id="context-live">已同步</span><button class="drawer-close" type="button" data-close-drawer aria-label="关闭会话上下文"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+<div class="context-scroll" id="context-scroll"></div>
+<footer class="context-footer"><strong>本地优先</strong><br>上下文来自本机会话事件，不上传至外部服务。</footer>
+</aside>
+</main>
+</div>
+<button class="drawer-backdrop" id="drawer-backdrop" type="button" data-close-drawer aria-label="关闭侧栏" tabindex="-1"></button>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<script>
+const icons={copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',chevron:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>',queue:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 6h11M8 12h11M8 18h11"/><circle cx="4.5" cy="6" r=".8" fill="currentColor"/><circle cx="4.5" cy="12" r=".8" fill="currentColor"/><circle cx="4.5" cy="18" r=".8" fill="currentColor"/></svg>',context:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 5h14v11H9l-4 3V5Z"/></svg>',alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4 3.5 19h17L12 4Z"/><path d="M12 9v4M12 16.5v.1"/></svg>'}
+const seed=[
+{id:"REQ-0248",agent:"Codex",tool:"Bash",title:"运行项目测试",command:"npm test -- --runInBand",cwd:"/home/chen/Project/Approval_Agent",wait:138,requested:"14:31:12",reason:"完成鉴权依赖调整后，Agent 请求运行完整测试套件，确认现有审批流程未出现回归。",session:"session-codex-7f3a",branch:"feat/approval-center",message:"我会先运行测试，再根据结果处理鉴权流程中的回归。",params:[["request_id","REQ-0248"],["tool","Bash"],["timeout_ms","120000"],["sandbox","workspace-write"]],payload:{event:"permission_requested",request_id:"REQ-0248",session_id:"session-codex-7f3a",agent:"Codex",tool:"Bash",tool_input:{command:"npm test -- --runInBand",cwd:"/home/chen/Project/Approval_Agent"},demo:true},timeline:[["14:26:40","会话已连接","Codex · dev-workstation",""],["14:28:42","读取项目配置","pyproject.toml · 1 个文件",""],["14:30:58","完成依赖调整","backend/app/dependencies.py",""],["14:31:12","请求运行测试","等待人工决定","waiting"]]},
+{id:"REQ-0249",agent:"Claude Code",tool:"Edit",title:"更新审批状态字段",command:"Edit backend/app/schemas/approval.py",cwd:"/home/chen/Project/Approval_Agent",wait:47,requested:"14:32:43",reason:"Agent 请求补充 rejected 状态枚举，使审批结果能够完整写入本地事件记录。",session:"session-claude-21bc",branch:"feat/approval-center",message:"状态映射需要与现有审批结果保持一致，我将只修改这一处枚举定义。",file:"backend/app/schemas/approval.py",preview:[["old_string",'status: Literal["pending", "approved"]'],["new_string",'status: Literal["pending", "approved", "rejected"]']],params:[["request_id","REQ-0249"],["tool","Edit"],["replace_all","false"],["sandbox","workspace-write"]],payload:{event:"permission_requested",request_id:"REQ-0249",session_id:"session-claude-21bc",agent:"Claude Code",tool:"Edit",tool_input:{file_path:"backend/app/schemas/approval.py",old_string:'status: Literal["pending", "approved"]',new_string:'status: Literal["pending", "approved", "rejected"]'},demo:true},timeline:[["14:27:08","会话已连接","Claude Code · dev-workstation",""],["14:29:31","检索审批模型","找到 3 个相关定义",""],["14:31:54","确认修改范围","backend/app/schemas/approval.py",""],["14:32:43","请求编辑文件","等待人工决定","waiting"]]}
+]
+let items=JSON.parse(JSON.stringify(seed))
+let selectedId=items[0].id
+let activeFilter="all"
+let activeTab="review"
+let expanded=false
+let online=true
+let busy=false
+let drawer=null
+let toastTimer=null
+let processed={approved:0,rejected:0}
+const queueList=document.getElementById("queue-list")
+const approvalPane=document.getElementById("approval-pane")
+const contextScroll=document.getElementById("context-scroll")
+const mobileQuery=window.matchMedia("(max-width: 760px)")
+function esc(value){return String(value).replace(/[&<>'"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[char]))}
+function currentItem(){return items.find(item=>item.id===selectedId)||null}
+function formatWait(seconds){const mins=Math.floor(seconds/60).toString().padStart(2,"0");const secs=(seconds%60).toString().padStart(2,"0");return `${mins}:${secs}`}
+function iconForWait(){return `${icons.clock}<span>${formatWait(currentItem()?.wait||0)}</span>`}
+function renderHeader(){document.getElementById("queue-count").textContent=items.length;const toggle=document.getElementById("connection-toggle");toggle.classList.toggle("is-offline",!online);toggle.setAttribute("aria-pressed",String(!online));toggle.title=online?"点击模拟断网":"点击恢复连接";document.getElementById("connection-label").textContent=online?"已连接":"连接中断";document.getElementById("connection-hint").textContent=online?"模拟断网":"恢复连接";const live=document.getElementById("context-live");live.textContent=online?"已同步":"同步中断";live.classList.toggle("is-offline",!online);document.getElementById("host-status-text").textContent=online?"连接正常 · 最近同步 刚刚":"连接异常 · 等待网络恢复";document.getElementById("host-status-dot").style.background=online?"var(--green)":"var(--red)"}
+function renderFilters(){document.querySelectorAll("[data-filter]").forEach(button=>{const active=button.dataset.filter===activeFilter;button.classList.toggle("is-active",active);button.setAttribute("aria-pressed",String(active))})}
+function renderQueue(){const filtered=activeFilter==="all"?items:items.filter(item=>item.agent===activeFilter);if(!filtered.length){queueList.innerHTML=`<div class="queue-empty"><strong>${items.length?"此筛选下暂无待审批":"待审批已清空"}</strong><span>${items.length?"切换筛选查看其他 Agent。":"新的 Agent 请求会出现在这里。"}</span></div>`;return}queueList.innerHTML=filtered.map(item=>`<button class="queue-item${item.id===selectedId?" is-selected":""}" type="button" data-select-id="${item.id}" aria-pressed="${item.id===selectedId}" aria-label="${esc(item.agent)}，${esc(item.title)}，等待 ${formatWait(item.wait)}"><div class="queue-item-top"><span class="agent-name">${esc(item.agent)}</span><span class="wait-label" data-wait-for="${item.id}">${formatWait(item.wait)}</span></div><span class="queue-item-title">${esc(item.title)}</span><code class="queue-command">${esc(item.command)}</code><div class="queue-item-bottom"><span class="tool-tag">${esc(item.tool)}</span><span>${esc(item.id)}</span></div></button>`).join("")}
+function mobileTools(){return `<div class="mobile-tools"><button class="mobile-tool-button" type="button" data-drawer="queue">${icons.queue}<span>审批队列</span><span class="count-badge">${items.length}</span></button><button class="mobile-tool-button" type="button" data-drawer="context" ${currentItem()?"":"disabled"}>${icons.context}<span>会话上下文</span></button></div>`}
+function offlineNotice(){return online?"":`<div class="offline-notice">${icons.alert}<span>与本机调度器的连接已中断。当前内容保留在本地，恢复连接前无法提交审批决定。</span></div>`}
+function reviewPanel(item){const editPreview=item.preview?`<div class="edit-preview" aria-label="文件修改预览">${item.preview.map(row=>`<div class="edit-preview-row"><span class="edit-preview-label">${esc(row[0])}</span><pre class="edit-preview-code">${esc(row[1])}</pre></div>`).join("")}</div>`:"";return `<div id="review-panel" role="tabpanel" aria-labelledby="review-tab">${offlineNotice()}<section class="command-section" aria-label="请求命令"><div class="command-header"><h2 class="section-kicker">请求命令</h2><span class="command-demo">DEMO</span><button class="copy-button" id="copy-command" type="button" aria-label="复制请求命令">${icons.copy}<span>复制</span></button></div><pre class="command-code"><code>${esc(item.command)}</code></pre><div class="command-path"><span>工作目录</span><code>${esc(item.cwd)}</code></div></section>${editPreview}<section class="agent-intent"><h2>Agent 说明</h2><p>${esc(item.reason)}</p></section><button class="disclosure" id="details-toggle" type="button" aria-expanded="${expanded}" aria-controls="request-params"><span>${expanded?"收起请求参数":"展开请求参数"}</span>${icons.chevron}</button><dl class="request-params" id="request-params" ${expanded?"":"hidden"}>${item.params.map(param=>`<div class="param"><dt>${esc(param[0])}</dt><dd>${esc(param[1])}</dd></div>`).join("")}</dl></div>`}
+function rawPanel(item){return `<div id="raw-panel" role="tabpanel" aria-labelledby="raw-tab"><p class="raw-note">只读演示载荷 · 对应现有 /api/hooks/* 权限请求事件</p><pre class="raw-panel">${esc(JSON.stringify(item.payload,null,2))}</pre></div>`}
+function emptyDetail(){return `<div class="waiting-band is-resolved"><div class="waiting-state"><span class="waiting-beacon"></span><span>调度正常 · 无待审批</span></div><div class="waiting-time">QUEUE 00</div></div>${mobileTools()}<div class="detail-scroll"><div class="empty-state"><div class="empty-symbol">${icons.check}</div><h1 id="detail-title" tabindex="-1">审批队列已清空</h1><p>所有演示请求均已处理。新的 Agent 权限请求到达时，会在此处等待你的决定。</p><div class="empty-stats"><span>已批准 ${processed.approved}</span><span>已拒绝 ${processed.rejected}</span></div><button class="primary-neutral" type="button" data-action="reset">恢复交互演示数据</button></div></div>`}
+function renderDetail(){const item=currentItem();if(!item){approvalPane.innerHTML=emptyDetail();return}const actionLabel=item.tool==="Edit"?"批准修改":"批准执行";approvalPane.innerHTML=`<div class="waiting-band${online?"":" is-offline"}"><div class="waiting-state"><span class="waiting-beacon"></span><span>${online?"等待人工审批":"连接异常 · 审批已暂停"}</span></div><div class="waiting-time">${online?iconForWait():icons.alert+"<span>OFFLINE</span>"}</div></div>${mobileTools()}<div class="detail-scroll"><div class="detail-heading"><div><p class="detail-eyebrow">当前审批 · ${String(items.findIndex(entry=>entry.id===item.id)+1).padStart(2,"0")} / ${String(items.length).padStart(2,"0")}</p><h1 class="detail-title" id="detail-title" tabindex="-1">${esc(item.title)}</h1></div><span class="request-id">${esc(item.id)}</span></div><div class="detail-meta"><span class="meta-chip">${esc(item.agent)}</span><span class="meta-chip mono">${esc(item.tool)}</span><span class="meta-chip">本机权限请求</span></div><div class="detail-tabs" role="tablist" aria-label="审批详情视图"><button class="detail-tab" id="review-tab" type="button" role="tab" data-main-tab="review" aria-selected="${activeTab==="review"}" aria-controls="review-panel" tabindex="${activeTab==="review"?"0":"-1"}">审批内容</button><button class="detail-tab" id="raw-tab" type="button" role="tab" data-main-tab="raw" aria-selected="${activeTab==="raw"}" aria-controls="raw-panel" tabindex="${activeTab==="raw"?"0":"-1"}">请求载荷</button></div>${activeTab==="review"?reviewPanel(item):rawPanel(item)}</div><footer class="action-bar"><div class="action-note"><strong>决定仅应用于当前请求</strong>不会自动批准此 Agent 的后续操作</div><div class="action-buttons"><button class="decision-button reject-button" id="reject-request" type="button" ${online&&!busy?"":"disabled"}>${icons.close}<span>拒绝</span><span class="key-hint">R</span></button><button class="decision-button approve-button" id="approve-request" type="button" ${online&&!busy?"":"disabled"}>${icons.check}<span>${actionLabel}</span><span class="key-hint">A</span></button></div></footer>`}
+function renderContext(){const item=currentItem();if(!item){contextScroll.innerHTML='<div class="context-placeholder">当前没有待审批的会话。<br>新请求到达后可在这里查看完整上下文。</div>';return}contextScroll.innerHTML=`<section class="session-card" aria-label="当前会话"><div class="session-agent"><strong>${esc(item.agent)}</strong><span class="session-state">等待审批</span></div><dl style="margin:0"><div class="session-row"><dt>会话 ID</dt><dd>${esc(item.session)}</dd></div><div class="session-row"><dt>工作分支</dt><dd>${esc(item.branch)}</dd></div><div class="session-row"><dt>请求时间</dt><dd>${esc(item.requested)}</dd></div></dl></section><section class="timeline-section"><h3 class="context-section-title">事件时间线<span>${item.timeline.length} 条事件</span></h3><ol class="timeline">${item.timeline.map(event=>`<li class="timeline-item${event[3]==="waiting"?" is-waiting":""}"><span class="timeline-marker"></span><div class="timeline-time">${esc(event[0])}</div><p class="timeline-title">${esc(event[1])}</p><p class="timeline-meta">${esc(event[2])}</p></li>`).join("")}</ol></section><section class="timeline-section"><h3 class="context-section-title">最近助手消息</h3><div class="assistant-message">“${esc(item.message)}”</div></section>`}
+function renderAll(){renderHeader();renderFilters();renderQueue();renderDetail();renderContext();updateDrawer()}
+function showToast(message,type="approved"){const toast=document.getElementById("toast");clearTimeout(toastTimer);toast.className=`toast is-visible is-${type}`;toast.innerHTML=`${type==="approved"?icons.check:type==="rejected"?icons.close:icons.alert}<span>${esc(message)}</span>`;toastTimer=setTimeout(()=>{toast.className="toast"},3600)}
+function selectRequest(id){if(!items.some(item=>item.id===id))return;selectedId=id;activeTab="review";expanded=false;renderAll();closeDrawer()}
+function decide(decision){const item=currentItem();if(!item||busy)return;if(!online){showToast("连接中断，恢复连接后才能提交决定。","error");return}busy=true;const card=document.querySelector(`[data-select-id="${item.id}"]`);if(card)card.classList.add("is-leaving");document.getElementById("approve-request")?.setAttribute("disabled","");document.getElementById("reject-request")?.setAttribute("disabled","");setTimeout(()=>{items=items.filter(entry=>entry.id!==item.id);processed[decision]+=1;selectedId=items[0]?.id||null;activeTab="review";expanded=false;busy=false;renderAll();const objectLabel=item.tool==="Edit"?"文件修改":"测试命令";showToast(decision==="approved"?`已批准（演示） · ${objectLabel}已下发执行。`:`已拒绝（演示） · ${item.title}未执行。`,decision==="approved"?"approved":"rejected")},220)}
+function resetDemo(){items=JSON.parse(JSON.stringify(seed));selectedId=items[0].id;activeFilter="all";activeTab="review";expanded=false;processed={approved:0,rejected:0};busy=false;online=true;renderAll();closeDrawer();showToast("演示数据已重置，恢复 2 条待审批请求。")}
+function toggleConnection(){online=!online;renderAll();showToast(online?"连接已恢复，现在可以提交审批决定。":"网络已断开，审批操作已暂停。",online?"approved":"error")}
+async function copyCommand(){const item=currentItem();if(!item)return;const button=document.getElementById("copy-command");let copied=false;try{await navigator.clipboard.writeText(item.command);copied=true}catch(error){const textarea=document.createElement("textarea");textarea.value=item.command;textarea.style.position="fixed";textarea.style.opacity="0";document.body.appendChild(textarea);textarea.select();copied=document.execCommand("copy");textarea.remove()}if(copied){button.querySelector("span").textContent="已复制";showToast("请求命令已复制到剪贴板。");setTimeout(()=>{const current=document.getElementById("copy-command");if(current)current.querySelector("span").textContent="复制"},1800)}else showToast("无法访问剪贴板，请手动选择命令。","error")}
+function updateDrawer(){const queue=document.getElementById("queue-pane");const context=document.getElementById("context-pane");const backdrop=document.getElementById("drawer-backdrop");if(!mobileQuery.matches){queue.classList.remove("is-open");context.classList.remove("is-open");backdrop.classList.remove("is-visible");queue.inert=false;context.inert=false;drawer=null;return}queue.classList.toggle("is-open",drawer==="queue");context.classList.toggle("is-open",drawer==="context");backdrop.classList.toggle("is-visible",Boolean(drawer));queue.inert=drawer!=="queue";context.inert=drawer!=="context";backdrop.tabIndex=drawer?0:-1}
+function openDrawer(name){if(!mobileQuery.matches)return;drawer=name;updateDrawer();const pane=document.getElementById(`${name}-pane`);pane.querySelector("[data-close-drawer]")?.focus()}
+function closeDrawer(){if(!drawer)return;const previous=drawer;drawer=null;updateDrawer();document.querySelector(`[data-drawer="${previous}"]`)?.focus()}
+document.addEventListener("click",event=>{const select=event.target.closest("[data-select-id]");if(select){selectRequest(select.dataset.selectId);return}const filter=event.target.closest("[data-filter]");if(filter){activeFilter=filter.dataset.filter;const visible=activeFilter==="all"?items:items.filter(item=>item.agent===activeFilter);if(visible.length&&!visible.some(item=>item.id===selectedId)){selectedId=visible[0].id;activeTab="review";expanded=false}renderAll();return}const tab=event.target.closest("[data-main-tab]");if(tab){activeTab=tab.dataset.mainTab;renderDetail();document.querySelector(`[data-main-tab="${activeTab}"]`)?.focus();return}if(event.target.closest("#details-toggle")){expanded=!expanded;renderDetail();document.getElementById("details-toggle")?.focus();return}if(event.target.closest("#approve-request")){decide("approved");return}if(event.target.closest("#reject-request")){decide("rejected");return}if(event.target.closest("#connection-toggle")){toggleConnection();return}if(event.target.closest("#copy-command")){copyCommand();return}const reset=event.target.closest('[data-action="reset"]');if(reset){resetDemo();return}const drawerButton=event.target.closest("[data-drawer]");if(drawerButton){openDrawer(drawerButton.dataset.drawer);return}if(event.target.closest("[data-close-drawer]"))closeDrawer()})
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&drawer){closeDrawer();return}const tab=event.target.closest("[data-main-tab]");if(tab&&["ArrowLeft","ArrowRight","Home","End"].includes(event.key)){event.preventDefault();activeTab=event.key==="ArrowLeft"||event.key==="Home"?"review":"raw";renderDetail();document.querySelector(`[data-main-tab="${activeTab}"]`)?.focus();return}if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||drawer||["INPUT","TEXTAREA","SELECT"].includes(event.target.tagName))return;if(event.key.toLowerCase()==="a"){event.preventDefault();decide("approved")}if(event.key.toLowerCase()==="r"){event.preventDefault();decide("rejected")}})
+window.addEventListener("offline",()=>{online=false;renderAll();showToast("网络已断开，审批操作已暂停。","error")})
+window.addEventListener("online",()=>{online=true;renderAll();showToast("连接已恢复，现在可以提交审批决定。")})
+mobileQuery.addEventListener("change",()=>{drawer=null;updateDrawer()})
+setInterval(()=>{items.forEach(item=>{item.wait+=1;document.querySelectorAll(`[data-wait-for="${item.id}"]`).forEach(node=>node.textContent=formatWait(item.wait))});const item=currentItem();if(item){const waitingTime=document.querySelector(".waiting-time");if(online&&waitingTime)waitingTime.innerHTML=iconForWait()}},1000)
+renderAll()
+</script>
+</body>
+</html>

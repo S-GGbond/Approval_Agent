@@ -1,0 +1,170 @@
+"""MACC 本地服务入口：Hook Bridge + 审批网页。
+
+用法：uv run python -m backend.app.main（或 scripts 下的启动脚本）
+默认监听 0.0.0.0:8700（手机同网段可访问），所有接口需令牌。
+"""
+from __future__ import annotations
+
+import os
+
+import uvicorn
+from fastapi.responses import HTMLResponse
+
+from .runtime.hook_bridge import HookBridge
+
+INDEX_HTML = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>MACC 审批中心</title>
+<style>
+:root{color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:14px;max-width:860px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:18px}
+.lamps{display:flex;gap:8px;align-items:center}
+.lamp{width:26px;height:26px;border-radius:50%;background:#1e293b;border:2px solid var(--border);transition:all .2s}
+.lamp.red.on{background:var(--red);border-color:var(--red);box-shadow:0 0 14px 3px rgba(239,68,68,.7)}
+.lamp.green.on{background:var(--green);border-color:var(--green);box-shadow:0 0 14px 3px rgba(34,197,94,.7)}
+.lamp.yellow.on{background:var(--amber);border-color:var(--amber);box-shadow:0 0 14px 3px rgba(245,158,11,.7);animation:blink .8s infinite}
+@keyframes blink{50%{opacity:.25;box-shadow:none}}
+.card{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--amber);border-radius:10px;padding:14px;margin-bottom:12px}
+.card h3{font-size:15px;margin:6px 0}
+.tag{font-size:11px;padding:2px 8px;border-radius:4px;background:#312e81;color:#c7d2fe;margin-right:6px}
+.tag.host{background:#134e4a;color:#99f6e4}
+pre{background:#020617;padding:10px;border-radius:6px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;margin:8px 0}
+.actions{display:flex;gap:10px}
+button{flex:1;padding:13px;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer}
+.allow{background:var(--green);color:#052e16}
+.deny{background:var(--red);color:#450a0a}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+h2{font-size:13px;color:var(--muted);margin:18px 0 8px}
+.ev{font-size:12px;color:var(--muted);padding:5px 8px;border-bottom:1px solid var(--border)}
+.ev b{color:#c7d2fe}
+.status{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>MACC 审批中心</h1>
+  <div class="lamps">
+    <span id="lamp-r" class="lamp red"></span>
+    <span id="lamp-y" class="lamp yellow"></span>
+    <span id="lamp-g" class="lamp green"></span>
+  </div>
+</header>
+<div class="status" id="status">连接中…</div>
+<h2>待审批</h2>
+<div id="pending"><div class="empty">暂无待审批</div></div>
+<h2>事件流</h2>
+<div id="events"></div>
+<script>
+const token = new URLSearchParams(location.search).get('token') || localStorage.getItem('macc_token') || '';
+if (token) localStorage.setItem('macc_token', token);
+const H = {'x-hook-token': token, 'content-type': 'application/json'};
+let knownPending = new Set();
+
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: H, body: body ? JSON.stringify(body) : undefined});
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function esc(s){return String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+
+function describe(p) {
+  const pl = p.payload || {};
+  let title = pl.tool_name ? `${pl.tool_name} 工具调用` : p.event;
+  let detail = '';
+  if (pl.tool_input) {
+    const ti = pl.tool_input;
+    detail = ti.command ? '$ ' + ti.command : (ti.file_path ? 'file: ' + ti.file_path : JSON.stringify(ti, null, 2));
+  }
+  return {title, detail: detail || JSON.stringify(pl).slice(0, 800)};
+}
+
+function setLight(state) {
+  for (const [id, name] of [['lamp-r','red'],['lamp-y','yellow'],['lamp-g','green']]) {
+    document.getElementById(id).classList.toggle('on', state === name);
+  }
+}
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(); o.connect(ctx.destination);
+    o.frequency.value = 880; o.start(); o.stop(ctx.currentTime + 0.2);
+  } catch(e) {}
+}
+
+async function poll() {
+  try {
+    const [pending, events] = await Promise.all([api('/api/hooks/pending'), api('/api/hooks/events')]);
+    document.getElementById('status').textContent = `已连接 · ${pending.length} 条待审批 · ${events.length} 条事件`;
+    const box = document.getElementById('pending');
+    if (!pending.length) {
+      box.innerHTML = '<div class="empty">暂无待审批</div>';
+      setLight('green');
+    } else {
+      setLight('yellow');
+      box.innerHTML = pending.map(p => {
+        const d = describe(p);
+        return `<div class="card">
+          <span class="tag">${esc(p.agent)}</span><span class="tag host">${esc(p.event)}</span>
+          <h3>${esc(d.title)}</h3>
+          <pre>${esc(d.detail)}</pre>
+          <div class="actions">
+            <button class="allow" onclick="decide('${p.id}','allow')">批准</button>
+            <button class="deny" onclick="decide('${p.id}','deny')">拒绝</button>
+          </div>
+        </div>`;
+      }).join('');
+      for (const p of pending) if (!knownPending.has(p.id)) { knownPending.add(p.id); beep(); }
+      for (const id of [...knownPending]) if (!pending.find(p => p.id === id)) knownPending.delete(id);
+    }
+    document.getElementById('events').innerHTML = events.slice(-30).reverse().map(e =>
+      `<div class="ev"><b>${esc(e.agent)}</b> ${esc(e.event)} ${esc(e.payload?.tool_name||'')} <span>${new Date(e.received_at*1000).toLocaleTimeString()}</span></div>`
+    ).join('');
+  } catch(e) {
+    document.getElementById('status').textContent = '连接失败（检查 token 是否带在 URL 上）';
+    setLight('red');
+  }
+}
+
+async function decide(id, behavior) {
+  try { await api('/api/hooks/decisions/' + id, {behavior, reason: 'dashboard ' + behavior}); } catch(e) {}
+  poll();
+}
+
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>
+"""
+
+
+def create_app(host: str = "0.0.0.0", port: int = 8700) -> tuple:
+    bridge = HookBridge()
+    app = bridge.create_app()
+
+    @app.get("/", response_class=HTMLResponse)
+    async def index():
+        return INDEX_HTML
+
+    return app, bridge
+
+
+def main() -> None:
+    host = os.environ.get("MACC_HOST", "0.0.0.0")
+    port = int(os.environ.get("MACC_PORT", "8700"))
+    app, bridge = create_app(host, port)
+    print(f"[macc] token: {bridge.token}")
+    print(f"[macc] open: http://<host-ip>:{port}/?token={bridge.token}")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

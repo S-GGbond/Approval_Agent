@@ -1,0 +1,11 @@
+{
+  "name": "@approval-hub/server",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.js",
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0",
+    "ssh2": "^1.16.0"
+  }
+}

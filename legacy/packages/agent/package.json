@@ -1,0 +1,15 @@
+{
+  "name": "@approval-hub/agent",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "approval-agent": "bin/approval-agent.js"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "node-pty": "^1.0.0"
+  }
+}

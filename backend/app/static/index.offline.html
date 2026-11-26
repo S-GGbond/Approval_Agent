@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>MACC · 多 Agent 审批中心</title>
+<style>
+:root{
+--canvas:#f1f2ee;
+--paper:#ffffff;
+--paper-subtle:#f7f8f5;
+--ink:#182234;
+--ink-soft:#4f5966;
+--ink-faint:#626b75;
+--line:#d5d9d2;
+--line-strong:#b8beb6;
+--slate:#1e293b;
+--slate-hover:#334155;
+--green:#16713c;
+--green-soft:#e8f3eb;
+--yellow:#875100;
+--yellow-bright:#f59e0b;
+--yellow-soft:#fff4d8;
+--red:#b42318;
+--red-soft:#fff0ed;
+--radius:8px;
+--font-sans:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+--font-mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-width:320px;background:var(--canvas);color:var(--ink);font-family:var(--font-sans);font-size:14px;line-height:1.5}
+body{min-height:100vh;min-height:100dvh}
+button{font:inherit;color:inherit}
+button,a{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--slate);outline-offset:3px}
+button svg{flex:0 0 auto}
+[hidden]{display:none!important}
+.app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.topbar{height:64px;min-height:64px;display:grid;grid-template-columns:240px minmax(0,1fr) auto;align-items:center;background:var(--paper);border-bottom:1px solid var(--line);position:relative;z-index:20}
+.brand{height:100%;display:flex;align-items:center;gap:12px;padding:0 20px;border-right:1px solid var(--line);white-space:nowrap}
+.brand-name{font-family:var(--font-mono);font-size:20px;font-weight:700;letter-spacing:.08em}
+.brand-sub{font-size:12px;color:var(--ink-soft);padding-left:12px;border-left:1px solid var(--line-strong)}
+.host-status{display:flex;align-items:center;gap:11px;padding:0 24px;min-width:0}
+.host-status .signal-dot{width:10px;height:10px}
+.host-copy{display:flex;align-items:baseline;gap:10px;min-width:0}
+.host-copy span{font-size:12px;color:var(--ink-soft)}
+.host-copy strong{font-family:var(--font-mono);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-actions{height:100%;display:flex;align-items:center;gap:16px;padding:0 20px}
+.pending-count{font-size:13px;color:var(--ink-soft);white-space:nowrap}
+.pending-count strong{font-family:var(--font-mono);font-size:16px;color:var(--ink);margin-right:4px}
+.connection-button{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:13px;font-weight:600;white-space:nowrap}
+.connection-button:hover{background:var(--paper-subtle);border-color:var(--line-strong)}
+.signal-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);flex:0 0 auto}
+.signal-dot.pending{background:var(--yellow-bright)}
+.signal-dot.offline{background:var(--red)}
+.signal-dot.neutral{background:var(--line-strong)}
+.offline-banner{min-height:44px;display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 20px;background:var(--red-soft);border-bottom:1px solid #e7b7b1;color:var(--red);font-size:13px;font-weight:500}
+.offline-banner button{min-height:44px;padding:0 8px;border:0;border-bottom:1px solid currentColor;background:transparent;color:var(--red);font-weight:700}
+.workspace{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 320px}
+.sidebar{height:calc(100vh - 64px);height:calc(100dvh - 64px);display:flex;flex-direction:column;background:#f7f8f5;border-right:1px solid var(--line);overflow-y:auto}
+.app.is-offline .sidebar{height:calc(100dvh - 108px)}
+.sidebar-inner{padding:24px 12px;flex:1}
+.section-label{display:flex;align-items:center;justify-content:space-between;min-height:24px;padding:0 8px;margin:0 0 12px;color:var(--ink-soft);font-size:12px;font-weight:700;letter-spacing:.08em}
+.section-label output{font-family:var(--font-mono);font-size:12px;letter-spacing:0;color:var(--ink)}
+.queue-list{display:flex;flex-direction:column;gap:8px}
+.queue-item{position:relative;width:100%;min-height:108px;padding:15px 12px 14px 17px;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;overflow:hidden}
+.queue-item::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;background:var(--yellow-bright)}
+.queue-item:hover{background:var(--paper);border-color:var(--line)}
+.queue-item[aria-pressed="true"]{background:var(--paper);border-color:var(--line-strong)}
+.queue-item[aria-pressed="true"]::after{content:"";position:absolute;right:10px;top:10px;width:6px;height:6px;border-radius:50%;background:var(--yellow-bright)}
+.queue-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.queue-agent{font-size:13px;font-weight:700}
+.queue-time{font-family:var(--font-mono);font-size:12px;color:var(--yellow);white-space:nowrap}
+.queue-tool{display:block;margin-bottom:4px;color:var(--ink-soft);font-size:12px}
+.queue-command{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:12px;color:var(--ink)}
+.queue-empty{padding:24px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--ink-soft);font-size:14px;text-align:center}
+.sidebar-footer{padding:16px 20px 20px;border-top:1px solid var(--line)}
+.host-meta{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;font-weight:700}
+.sidebar-footer p{margin:0;color:var(--ink-soft);font-size:12px;line-height:1.7}
+.mobile-queue{display:none}
+.main-panel{position:relative;height:calc(100vh - 64px);height:calc(100dvh - 64px);overflow-y:auto;background:var(--paper);border-left:3px solid var(--yellow-bright)}
+.app.is-offline .main-panel{height:calc(100dvh - 108px);border-left-color:var(--red)}
+.main-panel.is-empty{border-left-color:var(--green)}
+.main-inner{width:100%;max-width:920px;margin:0 auto;padding:30px 36px 24px}
+.request-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.eyebrow{margin:0 0 8px;color:var(--ink-soft);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.eyebrow span{font-family:var(--font-mono);font-weight:500;letter-spacing:0}
+h1{margin:0;font-size:32px;line-height:1.2;font-weight:650;letter-spacing:-.035em}
+.state-chip{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:1px solid #e2c37c;border-radius:4px;background:var(--yellow-soft);color:var(--yellow);font-size:12px;font-weight:700;white-space:nowrap}
+.request-subtitle{margin:10px 0 0;color:var(--ink-soft);font-size:14px}
+.request-subtitle strong{color:var(--ink);font-weight:650}
+.content-tabs{display:flex;gap:28px;margin-top:24px;border-bottom:1px solid var(--line)}
+.tab-button{position:relative;min-height:46px;padding:0 2px;border:0;background:transparent;color:var(--ink-soft);font-size:14px;font-weight:600}
+.tab-button:hover{color:var(--ink)}
+.tab-button[aria-selected="true"]{color:var(--ink)}
+.tab-button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--slate)}
+.tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:4px;font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}
+.command-panel{margin-top:24px;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--paper-subtle);overflow:hidden}
+.command-toolbar{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;background:var(--paper);border-bottom:1px solid var(--line)}
+.tool-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.tool-tag{display:inline-flex;align-items:center;min-height:26px;padding:3px 8px;background:var(--slate);border-radius:4px;color:#fff;font-family:var(--font-mono);font-size:12px;font-weight:700;letter-spacing:.04em}
+.wait-label{font-family:var(--font-mono);font-size:12px;color:var(--yellow);white-space:nowrap}
+.copy-button{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;border:0;background:transparent;color:var(--ink-soft);font-size:12px;font-weight:600}
+.copy-button:hover{color:var(--ink);background:var(--paper-subtle)}
+.command-code{margin:0;padding:30px 24px;min-height:122px;display:flex;align-items:center;font-family:var(--font-mono);font-size:22px;line-height:1.55;font-weight:500;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.file-command{padding-top:22px;padding-bottom:22px;flex-direction:column;align-items:stretch;gap:18px}
+.file-path{font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.diff-block{display:block;padding:16px 18px;background:var(--paper);border:1px solid var(--line);border-radius:6px;font-size:13px;line-height:1.75;white-space:pre;overflow-x:auto}
+.diff-add{color:var(--green);background:var(--green-soft)}
+.diff-remove{color:var(--red);background:var(--red-soft)}
+.command-context{padding:16px 20px 18px;background:var(--paper);border-top:1px solid var(--line)}
+.command-context p{margin:0 0 14px;color:var(--ink-soft);font-size:14px}
+.path-row{display:flex;align-items:flex-start;gap:16px;font-size:12px}
+.path-row span{flex:0 0 auto;color:var(--ink-soft);padding-top:2px}
+.path-row code{font-family:var(--font-mono);font-size:12px;color:var(--ink);overflow-wrap:anywhere}
+.details-toggle{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 2px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink-soft);font-size:13px;font-weight:600;text-align:left}
+.details-toggle:hover{color:var(--ink)}
+.details-toggle svg{transition:transform .16s ease}
+.details-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.request-details{padding:18px 0 4px;border-bottom:1px solid var(--line)}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin:0}
+.detail-grid div{min-width:0}
+.detail-grid dt{margin-bottom:4px;color:var(--ink-soft);font-size:12px}
+.detail-grid dd{margin:0;font-size:14px;overflow-wrap:anywhere}
+.detail-grid dd.mono{font-family:var(--font-mono);font-size:12px}
+.mobile-context-note{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line);color:var(--ink-soft);font-size:12px;overflow-wrap:anywhere}
+.action-dock{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:22px}
+.action-explanation{max-width:320px;margin:0;color:var(--ink-soft);font-size:14px;line-height:1.65}
+.action-buttons{display:flex;gap:12px;margin-left:auto}
+.decision-button{min-width:128px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:18px;padding:0 18px;border-radius:6px;font-size:14px;font-weight:700}
+.decision-button kbd{min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;border:1px solid currentColor;border-radius:3px;font-family:var(--font-mono);font-size:12px;font-weight:500;opacity:.8}
+.approve-button{border:1px solid var(--green);background:var(--green);color:#fff}
+.approve-button:hover:not(:disabled){background:#105c31;border-color:#105c31}
+.reject-button{border:1px solid var(--red);background:var(--paper);color:var(--red)}
+.reject-button:hover:not(:disabled){background:var(--red-soft)}
+.decision-button:disabled{border-color:var(--line-strong);background:#e7e9e5;color:#59616a}
+.decision-button:disabled kbd{opacity:.55}
+.action-dock.is-offline .action-explanation{color:var(--red)}
+.events-view{padding-top:8px}
+.event-row{display:grid;grid-template-columns:70px 16px minmax(0,1fr);gap:12px;min-height:78px}
+.event-time{padding-top:16px;font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}
+.event-marker{position:relative;display:flex;justify-content:center;padding-top:21px}
+.event-marker::after{content:"";position:absolute;top:31px;bottom:0;width:1px;background:var(--line)}
+.event-row:last-child .event-marker::after{display:none}
+.event-marker .signal-dot{width:8px;height:8px;z-index:1}
+.event-copy{padding:12px 0 18px;border-bottom:1px solid var(--line)}
+.event-row:last-child .event-copy{border-bottom:0}
+.event-copy strong{display:block;margin-bottom:4px;font-size:14px}
+.event-copy span{display:block;color:var(--ink-soft);font-size:14px;overflow-wrap:anywhere}
+.events-empty{padding:32px 0;color:var(--ink-soft);font-size:14px}
+.empty-state{min-height:calc(100dvh - 180px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;max-width:600px;margin:0 auto}
+.empty-state .state-chip{border-color:#a9cdb4;background:var(--green-soft);color:var(--green);margin-bottom:20px}
+.empty-state h1{font-size:36px;margin-bottom:14px}
+.empty-state>p{max-width:480px;margin:0;color:var(--ink-soft);font-size:15px;line-height:1.8}
+.empty-summary{width:100%;display:flex;gap:24px;margin:28px 0;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--ink-soft);font-size:14px}
+.empty-summary strong{color:var(--ink);font-family:var(--font-mono);margin-right:5px}
+.context-panel{height:calc(100vh - 64px);height:calc(100dvh - 64px);overflow-y:auto;background:#f7f8f5;border-left:1px solid var(--line);padding:26px 24px 20px}
+.app.is-offline .context-panel{height:calc(100dvh - 108px)}
+.context-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:24px}
+.context-heading h2{margin:0;font-size:14px;font-weight:700}
+.context-heading span{font-family:var(--font-mono);font-size:12px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.context-section{padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.context-section h3{margin:0 0 14px;font-size:12px;color:var(--ink-soft);letter-spacing:.06em}
+.context-agent{margin:0 0 16px;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.context-list{display:grid;gap:12px;margin:0}
+.context-list div{display:grid;grid-template-columns:68px minmax(0,1fr);gap:12px;font-size:12px}
+.context-list dt{color:var(--ink-soft)}
+.context-list dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.context-list dd.mono{font-family:var(--font-mono);font-size:12px}
+.timeline{display:flex;flex-direction:column}
+.timeline-item{position:relative;display:grid;grid-template-columns:10px minmax(0,1fr);gap:12px;padding-bottom:18px}
+.timeline-item::before{content:"";position:absolute;left:4px;top:13px;bottom:0;width:1px;background:var(--line-strong)}
+.timeline-item:last-child{padding-bottom:0}
+.timeline-item:last-child::before{display:none}
+.timeline-item .signal-dot{width:9px;height:9px;margin-top:5px;z-index:1}
+.timeline-copy time{display:block;margin-bottom:3px;color:var(--ink-soft);font-family:var(--font-mono);font-size:12px}
+.timeline-copy strong{display:block;margin-bottom:3px;font-size:12px;font-weight:650}
+.timeline-copy span{display:block;color:var(--ink-soft);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.timeline-empty{color:var(--ink-soft);font-size:12px;line-height:1.7}
+.text-button{min-height:44px;display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:0;border:0;background:transparent;color:var(--ink);font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.text-button:hover{color:var(--green)}
+.context-footnote{margin:0;color:var(--ink-soft);font-size:12px;line-height:1.75}
+.toast{position:fixed;right:24px;bottom:24px;z-index:60;width:min(400px,calc(100vw - 32px));display:grid;grid-template-columns:24px minmax(0,1fr) 44px;gap:12px;align-items:start;padding:16px;background:var(--paper);border:1px solid var(--line-strong);border-left:4px solid var(--green);border-radius:8px;box-shadow:0 10px 30px rgba(24,34,52,.12)}
+.toast.rejected{border-left-color:var(--red)}
+.toast.neutral{border-left-color:var(--slate)}
+.toast-icon{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--green-soft);color:var(--green);margin-top:1px}
+.toast.rejected .toast-icon{background:var(--red-soft);color:var(--red)}
+.toast.neutral .toast-icon{background:var(--paper-subtle);color:var(--slate)}
+.toast-copy strong{display:block;margin-bottom:3px;font-size:14px}
+.toast-copy span{display:block;color:var(--ink-soft);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.toast-close{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin:-8px -8px 0 0;border:0;background:transparent;color:var(--ink-soft);border-radius:4px}
+.toast-close:hover{background:var(--paper-subtle);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(min-width:1600px){.workspace{grid-template-columns:240px minmax(0,1fr) 352px}.main-inner{padding-left:48px;padding-right:48px}.command-code{font-size:24px;min-height:144px}}
+@media(max-width:1180px){.workspace{grid-template-columns:216px minmax(0,1fr) 280px}.topbar{grid-template-columns:216px minmax(0,1fr) auto}.brand{padding:0 16px}.brand-sub{display:none}.top-actions{gap:10px;padding:0 14px}.main-inner{padding-left:26px;padding-right:26px}.context-panel{padding-left:20px;padding-right:20px}.action-dock{align-items:flex-start;flex-direction:column;gap:14px}.action-buttons{width:100%;margin:0}.decision-button{flex:1}.command-code{font-size:19px}}
+@media(max-width:900px){.workspace{grid-template-columns:200px minmax(0,1fr)}.topbar{grid-template-columns:200px minmax(0,1fr) auto}.context-panel{display:none}.host-copy span{display:none}.pending-count{display:none}.main-inner{padding:26px 24px 22px}.action-dock{flex-direction:column}.request-heading{gap:12px}.request-subtitle{font-size:14px}}
+@media(max-width:700px){html,body{font-size:16px}.app{display:block}.topbar{height:60px;min-height:60px;grid-template-columns:minmax(0,1fr) auto;position:sticky;top:0}.brand{border-right:0;padding:0 16px;gap:8px}.brand-name{font-size:18px}.brand-sub{display:block;font-size:12px;padding-left:9px}.host-status{display:none}.top-actions{padding:0 10px;gap:4px}.connection-button{min-width:44px;min-height:44px;padding:0 10px;border:0;font-size:12px}.connection-button .signal-dot{width:9px;height:9px}.connection-button .connection-long{display:none}.offline-banner{justify-content:space-between;gap:8px;padding:8px 16px;font-size:12px}.offline-banner button{min-height:44px;white-space:nowrap}.workspace{display:block}.sidebar,.context-panel{display:none}.mobile-queue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 16px;background:#f7f8f5;border-bottom:1px solid var(--line)}.mobile-queue:empty{display:none}.mobile-queue-button{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:left}.mobile-queue-button[aria-pressed="true"]{border-color:var(--slate);box-shadow:inset 3px 0 0 var(--yellow-bright)}.mobile-queue-button strong{font-size:13px}.mobile-queue-button span{font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}.main-panel,.app.is-offline .main-panel{height:auto;min-height:0;overflow:visible;border-left-width:3px}.main-inner{padding:16px 18px 76px}.request-heading{align-items:flex-start;gap:10px}h1{font-size:28px}.eyebrow{font-size:12px;margin-bottom:7px}.state-chip{min-height:30px;padding:3px 8px;font-size:12px}.request-subtitle{margin-top:9px;font-size:16px;line-height:1.7}.content-tabs{margin-top:20px;gap:26px}.tab-button{min-height:48px;font-size:15px}.command-panel{margin-top:20px}.command-toolbar{padding:0 10px 0 12px;min-height:48px}.tool-tag{font-size:12px}.wait-label{font-size:12px}.copy-button{min-width:44px;min-height:44px}.copy-button span{display:none}.command-code{min-height:116px;padding:24px 18px;font-size:18px;line-height:1.65}.file-command{padding-top:20px;padding-bottom:20px}.file-path{font-size:16px}.diff-block{padding:14px;font-size:12px}.command-context{padding:16px}.command-context p{font-size:16px;line-height:1.75}.path-row{flex-direction:column;gap:5px;font-size:13px}.path-row code{font-size:12px}.details-toggle{min-height:50px;font-size:14px}.detail-grid{grid-template-columns:1fr;gap:14px}.detail-grid dt{font-size:13px}.detail-grid dd,.detail-grid dd.mono{font-size:16px}.mobile-context-note{font-size:16px}.action-dock{position:fixed;left:0;right:0;bottom:0;z-index:40;display:block;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line-strong)}.action-explanation{display:none}.action-buttons{display:grid;grid-template-columns:1fr 1.35fr;gap:10px}.decision-button{min-width:0;min-height:52px;padding:0 14px;font-size:16px;gap:14px}.decision-button kbd{display:none}.reject-button{order:0}.approve-button{order:1}.events-view{padding-top:6px}.event-row{grid-template-columns:58px 14px minmax(0,1fr);gap:9px;min-height:88px}.event-time{font-size:12px}.event-copy strong{font-size:15px}.event-copy span{font-size:16px}.empty-state{min-height:calc(100dvh - 270px);padding:32px 0}.empty-state h1{font-size:30px}.empty-state>p{font-size:16px}.empty-summary{gap:18px;flex-wrap:wrap;font-size:16px}.toast{right:16px;bottom:calc(92px + env(safe-area-inset-bottom));padding:14px;grid-template-columns:22px minmax(0,1fr) 44px}.toast-copy strong{font-size:16px}.toast-copy span{font-size:16px}}
+@media(max-width:390px){.brand-sub{display:none}.main-inner{padding-left:16px;padding-right:16px}.request-heading{display:block}.request-heading .state-chip{margin-top:12px}.command-code{font-size:17px}.action-buttons{grid-template-columns:1fr 1.25fr}.toast{width:calc(100vw - 32px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<header class="topbar">
+<div class="brand"><span class="brand-name">MACC</span><span class="brand-sub">多 Agent 审批中心</span></div>
+<div class="host-status"><span class="signal-dot" id="hostSignal"></span><div class="host-copy"><span>本地服务</span><strong>Hook Bridge</strong></div></div>
+<div class="top-actions"><span class="pending-count"><strong id="headerCount">0</strong> 待审批</span><button class="connection-button" id="connectionButton" type="button" aria-label="立即重新连接" title="点击立即重新连接"><span class="signal-dot" id="connectionSignal"></span><span id="connectionLabel">连接中</span><span class="connection-long" id="connectionHint">· 轮询</span></button></div>
+</header>
+<div class="offline-banner" id="offlineBanner" role="status" hidden><span>连接失败，审批操作已暂停，当前内容可能不是最新。</span><button type="button" id="reconnectButton">重试连接</button></div>
+<div class="workspace">
+<aside class="sidebar" aria-label="审批队列">
+<div class="sidebar-inner">
+<div class="section-label"><span>待审批队列</span><output id="queueCount">00</output></div>
+<div class="queue-list" id="queueList"></div>
+</div>
+<div class="sidebar-footer"><div class="host-meta"><span class="signal-dot" id="sidebarSignal"></span><span id="sidebarStatus">正在连接本地服务</span></div><p>每 2 秒自动刷新<br>仅逐条审批，不批量放行</p></div>
+</aside>
+<main class="main-panel" id="mainPanel" tabindex="-1">
+<nav class="mobile-queue" id="mobileQueue" aria-label="切换待审批请求"></nav>
+<div class="main-inner" id="approvalLayout" hidden>
+<div class="request-heading">
+<div><p class="eyebrow">当前审批 <span id="requestNumber"></span></p><h1>等待你的决定</h1><p class="request-subtitle" id="requestSubtitle"></p></div>
+<span class="state-chip"><span class="signal-dot pending" id="pendingStateDot"></span><span id="pendingStateLabel">待审批</span></span>
+</div>
+<div class="content-tabs" role="tablist" aria-label="请求内容">
+<button class="tab-button" id="approvalTab" type="button" role="tab" aria-selected="true" aria-controls="approvalTabPanel" data-tab="approval">审批命令</button>
+<button class="tab-button" id="eventsTab" type="button" role="tab" aria-selected="false" aria-controls="eventsTabPanel" data-tab="events" tabindex="-1">事件流<span class="tab-count" id="eventCount">00</span></button>
+</div>
+<section id="approvalTabPanel" role="tabpanel" aria-labelledby="approvalTab">
+<div class="command-panel">
+<div class="command-toolbar"><div class="tool-identity"><span class="tool-tag" id="toolTag"></span><span class="wait-label" id="waitLabel"></span></div><button class="copy-button" id="copyButton" type="button" aria-label="复制请求命令"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copyLabel">复制</span></button></div>
+<pre class="command-code" id="commandCode"><code id="commandText"></code></pre>
+<div class="command-context"><p id="commandDescription"></p><div class="path-row"><span>工作目录</span><code id="workdirText"></code></div></div>
+</div>
+<button class="details-toggle" id="detailsToggle" type="button" aria-expanded="false" aria-controls="requestDetails"><span>查看请求详情</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<div class="request-details" id="requestDetails" hidden><dl class="detail-grid"><div><dt>请求 ID</dt><dd class="mono" id="detailRequestId"></dd></div><div><dt>事件 ID</dt><dd class="mono" id="detailEventId"></dd></div><div><dt>会话</dt><dd class="mono" id="detailSession"></dd></div><div><dt>拦截事件</dt><dd class="mono" id="detailHookEvent"></dd></div><div><dt>事件类型</dt><dd class="mono" id="detailEventType"></dd></div><div><dt>审批策略</dt><dd>仅当前工具调用</dd></div></dl><p class="mobile-context-note" id="mobileContextNote"></p></div>
+</section>
+<section class="events-view" id="eventsTabPanel" role="tabpanel" aria-labelledby="eventsTab" hidden><div id="fullEventList"></div></section>
+<div class="action-dock" id="actionDock"><p class="action-explanation" id="actionExplanation">只处理当前请求，不会自动批准后续命令。键盘可按 A 批准、R 拒绝。</p><div class="action-buttons"><button class="decision-button reject-button" id="rejectButton" type="button"><span id="rejectLabel">拒绝</span><kbd>R</kbd></button><button class="decision-button approve-button" id="approveButton" type="button"><span id="approveLabel">批准</span><kbd>A</kbd></button></div></div>
+</div>
+<section class="main-inner empty-state" id="emptyState"><span class="state-chip"><span class="signal-dot" id="emptyStateDot"></span><span id="emptyStateLabel">队列正常</span></span><h1 id="emptyTitle">审批队列已清空</h1><p id="emptyDescription">当前没有等待人工审批的 Agent 请求。新的请求出现时会自动显示在这里，并伴有提示音。</p><div class="empty-summary" id="emptySummary" hidden><span><strong id="approvedSummary">0</strong> 本次已批准</span><span><strong id="rejectedSummary">0</strong> 本次已拒绝</span></div></section>
+</main>
+<aside class="context-panel" aria-label="会话上下文">
+<div class="context-heading"><h2 id="contextTitle">会话上下文</h2><span id="contextSessionId"></span></div>
+<div id="requestContext" hidden>
+<section class="context-section"><h3>当前会话</h3><p class="context-agent" id="contextAgent"></p><dl class="context-list"><div><dt>来源</dt><dd id="contextEvent"></dd></div><div><dt>工具</dt><dd class="mono" id="contextTool"></dd></div><div><dt>权限</dt><dd>单次人工审批</dd></div></dl></section>
+<section class="context-section"><h3>最近事件</h3><div class="timeline" id="contextTimeline"></div><button class="text-button" id="viewAllEvents" type="button">查看完整事件流<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></section>
+</div>
+<div id="emptyContext"><section class="context-section"><h3>会话上下文</h3><p class="context-agent">暂无选中请求</p><p class="context-footnote">选择一条待审批请求后，这里会显示该会话的详细信息与关联事件。</p></section><section class="context-section" id="decisionSection" hidden><h3>本次处理记录</h3><div class="timeline" id="decisionTimeline"></div></section></div>
+<p class="context-footnote">所有数据来自本地 Hook Bridge 实时接口。<br>批准或拒绝会立即下发给对应 Agent。</p>
+</aside>
+</div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><div class="toast-icon" id="toastIcon"></div><div class="toast-copy"><strong id="toastTitle"></strong><span id="toastMessage"></span></div><button class="toast-close" id="toastClose" type="button" aria-label="关闭反馈"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+<script>
+const token=new URLSearchParams(location.search).get('token')||localStorage.getItem('macc_token')||'';
+if(token)localStorage.setItem('macc_token',token);
+const MISSING='未提供';
+const state={requests:[],events:[],selectedId:null,tab:'approval',expanded:false,online:true,decisions:[],deciding:new Set(),known:new Set(),firstLoad:true,toastTimer:null,audioCtx:null,polling:false};
+const $=id=>document.getElementById(id);
+const icons={check:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',stop:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',info:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>'};
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function text(value){return value===undefined||value===null||value===''?MISSING:String(value)}
+async function api(path,body){
+const r=await fetch(path,{method:body?'POST':'GET',headers:body?{'x-hook-token':token,'content-type':'application/json'}:{'x-hook-token':token},body:body?JSON.stringify(body):undefined});
+if(!r.ok){const err=new Error('HTTP '+r.status);err.status=r.status;throw err}
+return r.json();
+}
+function payloadOf(request){return request&&request.payload&&typeof request.payload==='object'?request.payload:{}}
+function toolOf(request){return payloadOf(request).tool_name||''}
+function sessionOf(request){return payloadOf(request).session_id||''}
+function inputOf(request){const ti=payloadOf(request).tool_input;return ti&&typeof ti==='object'?ti:{}}
+function isFileTool(request){return Boolean(inputOf(request).file_path)}
+function primaryText(request){
+const ti=inputOf(request);
+if(ti.command)return String(ti.command);
+if(ti.file_path)return String(ti.file_path);
+if(ti.url)return String(ti.url);
+if(ti.pattern)return String(ti.pattern);
+if(ti.prompt)return String(ti.prompt);
+if(Object.keys(ti).length)return JSON.stringify(ti,null,2);
+const p=payloadOf(request);
+return Object.keys(p).length?JSON.stringify(p,null,2):MISSING;
+}
+function copyText(request){const ti=inputOf(request);return String(ti.command||ti.file_path||primaryText(request))}
+function summaryText(request){
+const ti=inputOf(request);
+if(ti.command)return String(ti.command);
+if(ti.file_path)return String(ti.file_path);
+return toolOf(request)||request.event||MISSING;
+}
+function cwdOf(request){return payloadOf(request).cwd||inputOf(request).cwd||''}
+function currentRequest(){return state.requests.find(request=>request.id===state.selectedId)||null}
+function waitSeconds(request){return Math.max(0,Math.floor(Date.now()/1000-(Number(request.created_at)||Date.now()/1000)))}
+function formatWait(seconds){const m=Math.floor(seconds/60);const s=seconds%60;if(m>=60)return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m';return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
+function formatTime(ts){const d=new Date(Number(ts)*1000);if(!Number(ts)||isNaN(d.getTime()))return MISSING;return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0')}
+function dot(status){return '<span class="signal-dot '+(status==='pending'?'pending':status==='offline'?'offline':status==='neutral'?'neutral':'')+'"></span>'}
+function eventStatus(event){const name=String(event.event||'');if(name==='PreToolUse'||name==='PermissionRequest')return'pending';if(/error|fail|deny|reject/i.test(name))return'offline';if(name==='SessionStart'||name==='SessionEnd')return'ok';return'neutral'}
+function eventTitle(event){const tool=event.payload&&event.payload.tool_name;return String(event.event||MISSING)+(tool?' · '+tool:'')}
+function eventDetail(event){
+const parts=[event.agent||MISSING];
+const p=event.payload&&typeof event.payload==='object'?event.payload:{};
+if(p.session_id)parts.push(String(p.session_id));
+const ti=p.tool_input&&typeof p.tool_input==='object'?p.tool_input:{};
+const target=ti.command||ti.file_path||ti.url||'';
+if(target)parts.push(String(target).length>120?String(target).slice(0,120)+'…':String(target));
+return parts.join(' · ');
+}
+function renderQueue(){
+const list=$('queueList');
+$('queueCount').textContent=String(state.requests.length).padStart(2,'0');
+$('headerCount').textContent=state.requests.length;
+list.innerHTML=state.requests.length?state.requests.map(request=>'<button class="queue-item" type="button" data-request="'+esc(request.id)+'" aria-pressed="'+(request.id===state.selectedId)+'"><span class="queue-topline"><strong class="queue-agent">'+esc(text(request.agent))+'</strong><span class="queue-time" data-wait="'+esc(request.id)+'">'+formatWait(waitSeconds(request))+'</span></span><span class="queue-tool">'+esc(text(toolOf(request)||request.event))+' · '+esc(String(request.id).slice(0,8))+'</span><code class="queue-command">'+esc(summaryText(request))+'</code></button>').join(''):'<div class="queue-empty">没有等待处理的请求</div>';
+list.querySelectorAll('[data-request]').forEach(button=>button.addEventListener('click',()=>selectRequest(button.dataset.request)));
+$('mobileQueue').innerHTML=state.requests.map(request=>'<button class="mobile-queue-button" type="button" data-mobile-request="'+esc(request.id)+'" aria-pressed="'+(request.id===state.selectedId)+'"><strong>'+esc(text(toolOf(request)||request.event))+'</strong><span>'+esc(text(request.agent))+'</span></button>').join('');
+$('mobileQueue').querySelectorAll('[data-mobile-request]').forEach(button=>button.addEventListener('click',()=>selectRequest(button.dataset.mobileRequest)));
+}
+function renderCommand(request){
+$('toolTag').textContent=(toolOf(request)||request.event||MISSING).toUpperCase();
+$('waitLabel').textContent='等待 '+formatWait(waitSeconds(request));
+const p=payloadOf(request);
+$('commandDescription').textContent=(request.event||MISSING)+' 事件已拦截，等待人工审批。'+(p.hook_event_name?' Hook：'+p.hook_event_name+'。':'');
+$('workdirText').textContent=text(cwdOf(request));
+$('detailRequestId').textContent=text(request.id);
+$('detailEventId').textContent=text(p.tool_use_id);
+$('detailSession').textContent=text(sessionOf(request));
+$('detailHookEvent').textContent=text(p.hook_event_name);
+$('detailEventType').textContent=text(request.event);
+$('requestDetails').hidden=!state.expanded;
+$('detailsToggle').setAttribute('aria-expanded',String(state.expanded));
+$('detailsToggle').querySelector('span').textContent=state.expanded?'收起请求详情':'查看请求详情';
+$('mobileContextNote').textContent='会话 '+text(sessionOf(request))+' · 工具 '+text(toolOf(request));
+const code=$('commandCode');
+const ti=inputOf(request);
+if(isFileTool(request)&&(ti.old_string!==undefined||ti.new_string!==undefined)){
+const oldLines=String(ti.old_string??'').split('\n').map(line=>'<span class="diff-remove">- '+esc(line)+'</span>').join('\n');
+const newLines=String(ti.new_string??'').split('\n').map(line=>'<span class="diff-add">+ '+esc(line)+'</span>').join('\n');
+let diff='';
+if(ti.old_string)diff+=oldLines;
+if(ti.old_string&&ti.new_string)diff+='\n';
+if(ti.new_string)diff+=newLines;
+code.className='command-code file-command';
+code.innerHTML='<code class="file-path">'+esc(String(ti.file_path))+'</code>'+(diff?'<code class="diff-block">'+diff+'</code>':'');
+$('copyButton').setAttribute('aria-label','复制文件路径');
+}else if(isFileTool(request)){
+code.className='command-code file-command';
+code.innerHTML='<code class="file-path">'+esc(String(ti.file_path))+'</code>'+(ti.content?'<code class="diff-block">'+esc(String(ti.content))+'</code>':'');
+$('copyButton').setAttribute('aria-label','复制文件路径');
+}else{
+code.className='command-code';
+code.innerHTML='<code id="commandText"></code>';
+$('commandText').textContent=primaryText(request);
+$('copyButton').setAttribute('aria-label','复制请求命令');
+}
+}
+function eventMarkup(events,full){
+return events.map(event=>'<div class="'+(full?'event-row':'timeline-item')+'">'+(full?'<time class="event-time">'+esc(formatTime(event.received_at))+'</time><div class="event-marker">'+dot(eventStatus(event))+'</div>':dot(eventStatus(event)))+'<div class="'+(full?'event-copy':'timeline-copy')+'">'+(full?'':'<time>'+esc(formatTime(event.received_at))+'</time>')+'<strong>'+esc(eventTitle(event))+'</strong><span>'+esc(eventDetail(event))+'</span></div></div>').join('');
+}
+function recentEvents(){return state.events.slice(-50).reverse()}
+function sessionEvents(request){
+const session=sessionOf(request);
+if(!session)return[];
+return state.events.filter(event=>event.payload&&event.payload.session_id===session);
+}
+function renderEvents(){
+$('eventCount').textContent=String(state.events.length).padStart(2,'0');
+const recent=recentEvents();
+$('fullEventList').innerHTML=recent.length?eventMarkup(recent,true):'<div class="events-empty">暂无事件记录。Agent 的 Hook 事件上报后会显示在这里。</div>';
+const request=currentRequest();
+if(request){
+const related=sessionEvents(request);
+$('contextTimeline').innerHTML=related.length?eventMarkup(related.slice(-6),false):'<p class="timeline-empty">'+(sessionOf(request)?'该会话暂无其他事件记录。':'当前请求未提供会话 ID，无法关联事件。')+'</p>';
+}
+}
+function renderContext(request){
+$('requestContext').hidden=!request;
+$('emptyContext').hidden=!!request;
+if(request){
+$('contextTitle').textContent='会话上下文';
+$('contextSessionId').textContent=text(sessionOf(request));
+$('contextAgent').textContent=text(request.agent);
+$('contextEvent').textContent=text(request.event);
+$('contextTool').textContent=text(toolOf(request));
+}else{
+$('contextTitle').textContent='会话上下文';
+$('contextSessionId').textContent='';
+$('decisionSection').hidden=!state.decisions.length;
+$('decisionTimeline').innerHTML=state.decisions.slice().reverse().map(decision=>'<div class="timeline-item">'+dot(decision.action==='deny'?'offline':'ok')+'<div class="timeline-copy"><time>'+esc(formatTime(decision.at))+'</time><strong>'+(decision.action==='allow'?'已批准 ':'已拒绝 ')+esc(decision.tool)+'</strong><span>'+esc(decision.agent)+' · '+esc(decision.id.slice(0,8))+'</span></div></div>').join('');
+}
+}
+function renderTabs(){
+const approval=state.tab==='approval';
+$('approvalTab').setAttribute('aria-selected',String(approval));
+$('eventsTab').setAttribute('aria-selected',String(!approval));
+$('approvalTab').tabIndex=approval?0:-1;
+$('eventsTab').tabIndex=approval?-1:0;
+$('approvalTabPanel').hidden=!approval;
+$('eventsTabPanel').hidden=approval;
+}
+function renderConnection(){
+$('app').classList.toggle('is-offline',!state.online);
+$('offlineBanner').hidden=state.online;
+const cls='signal-dot'+(state.online?'':' offline');
+$('connectionSignal').className=cls;
+$('hostSignal').className=cls;
+$('sidebarSignal').className=cls;
+$('connectionLabel').textContent=state.online?'已连接':'连接失败';
+$('connectionHint').textContent=state.online?'· 轮询':'· 重试';
+$('sidebarStatus').textContent=state.online?'本地服务正常':'本地服务连接失败';
+$('actionDock').classList.toggle('is-offline',!state.online);
+$('actionExplanation').textContent=state.online?'只处理当前请求，不会自动批准后续命令。键盘可按 A 批准、R 拒绝。':'连接失败，恢复连接后才能作出审批决定。';
+$('pendingStateLabel').textContent=state.online?'待审批':'连接异常';
+$('pendingStateDot').className='signal-dot '+(state.online?'pending':'offline');
+$('emptyStateDot').className='signal-dot'+(state.online?'':' offline');
+$('emptyStateLabel').textContent=state.online?'队列正常':'连接异常';
+$('emptyDescription').textContent=state.online?'当前没有等待人工审批的 Agent 请求。新的请求出现时会自动显示在这里，并伴有提示音。':'当前无法连接本地服务，队列内容可能不是最新。请点击上方「重试连接」恢复。';
+}
+function renderDecisionButtons(){
+const request=currentRequest();
+const busy=request?state.deciding.has(request.id):false;
+$('approveButton').disabled=!state.online||!request||busy;
+$('rejectButton').disabled=!state.online||!request||busy;
+$('approveLabel').textContent=busy?'提交中…':'批准';
+$('rejectLabel').textContent=busy?'提交中…':'拒绝';
+}
+function render(){
+renderQueue();
+const request=currentRequest();
+$('approvalLayout').hidden=!request;
+$('emptyState').hidden=!!request;
+$('mainPanel').classList.toggle('is-empty',!request);
+$('app').classList.toggle('is-empty',!request);
+if(request){
+$('requestNumber').textContent='/ '+String(request.id).slice(0,8);
+$('requestSubtitle').innerHTML='<strong>'+esc(text(request.agent))+'</strong> 请求使用 '+esc(text(toolOf(request)))+' 工具 · '+esc(text(sessionOf(request)));
+renderCommand(request);
+renderTabs();
+}
+renderEvents();
+renderContext(request);
+renderConnection();
+renderDecisionButtons();
+const approved=state.decisions.filter(item=>item.action==='allow').length;
+const rejected=state.decisions.filter(item=>item.action==='deny').length;
+$('emptySummary').hidden=!state.decisions.length;
+$('approvedSummary').textContent=approved;
+$('rejectedSummary').textContent=rejected;
+}
+function selectRequest(id){
+if(!state.requests.some(request=>request.id===id))return;
+state.selectedId=id;
+state.tab='approval';
+state.expanded=false;
+hideToast();
+render();
+$('mainPanel').scrollTo({top:0,behavior:'smooth'});
+}
+function setTab(tab){
+if(!currentRequest())return;
+state.tab=tab;
+renderTabs();
+}
+function removeRequest(id){
+state.requests=state.requests.filter(item=>item.id!==id);
+state.known.delete(id);
+if(state.selectedId===id)state.selectedId=state.requests[0]?state.requests[0].id:null;
+state.tab='approval';
+state.expanded=false;
+}
+async function decide(action){
+const request=currentRequest();
+if(!request||!state.online||state.deciding.has(request.id))return;
+state.deciding.add(request.id);
+renderDecisionButtons();
+try{
+await api('/api/hooks/decisions/'+encodeURIComponent(request.id),{behavior:action,reason:'dashboard '+action});
+state.decisions.push({id:String(request.id),agent:text(request.agent),tool:text(toolOf(request)||request.event),action,at:Date.now()/1000});
+removeRequest(request.id);
+render();
+showToast(action==='allow'?'请求已批准':'请求已拒绝',text(request.agent)+' · '+text(toolOf(request)||request.event)+' 已移出队列，决定已下发。',action==='allow'?'approved':'rejected');
+poll();
+}catch(error){
+state.deciding.delete(request.id);
+if(error&&error.status===404){
+removeRequest(request.id);
+render();
+showToast('请求已失效','该请求已被处理或已超时，已从队列移除。','neutral');
+poll();
+}else{
+render();
+showToast('操作失败','决定未能提交，请检查连接后重试。','rejected');
+if(!error||!error.status)setOnline(false);
+}
+}
+}
+function showToast(title,message,type='neutral'){
+clearTimeout(state.toastTimer);
+$('toast').className='toast '+type;
+$('toastTitle').textContent=title;
+$('toastMessage').textContent=message;
+$('toastIcon').innerHTML=type==='approved'?icons.check:type==='rejected'?icons.stop:icons.info;
+$('toast').hidden=false;
+state.toastTimer=setTimeout(hideToast,5000);
+}
+function hideToast(){clearTimeout(state.toastTimer);$('toast').hidden=true}
+function setOnline(online){
+if(state.online===online)return;
+state.online=online;
+render();
+if(online)showToast('连接已恢复','审批操作已恢复，可继续处理当前请求。','neutral');
+}
+function initAudio(){
+if(state.audioCtx)return;
+try{state.audioCtx=new(window.AudioContext||window.webkitAudioContext)()}catch(error){}
+}
+function beep(){
+const ctx=state.audioCtx;
+if(!ctx)return;
+try{
+if(ctx.state==='suspended')ctx.resume();
+const osc=ctx.createOscillator();
+const gain=ctx.createGain();
+osc.connect(gain);
+gain.connect(ctx.destination);
+osc.frequency.value=880;
+gain.gain.setValueAtTime(0.12,ctx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.25);
+osc.start();
+osc.stop(ctx.currentTime+0.25);
+}catch(error){}
+}
+async function copyCommand(){
+const request=currentRequest();
+if(!request)return;
+const content=copyText(request);
+try{
+if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(content)}else{const area=document.createElement('textarea');area.value=content;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();document.execCommand('copy');area.remove()}
+$('copyLabel').textContent='已复制';
+showToast('已复制到剪贴板',content.length>200?content.slice(0,200)+'…':content,'neutral');
+setTimeout(()=>{$('copyLabel').textContent='复制'},1800);
+}catch(error){showToast('无法自动复制','请选中内容后手动复制。','neutral')}
+}
+async function poll(){
+if(location.protocol==='file:'){setOnline(false);render();return}
+if(state.polling)return;
+state.polling=true;
+try{
+const results=await Promise.all([api('/api/hooks/pending'),api('/api/hooks/events')]);
+const pending=Array.isArray(results[0])?results[0]:[];
+state.events=Array.isArray(results[1])?results[1]:[];
+const freshIds=new Set(pending.map(item=>item.id));
+if(!state.firstLoad){
+let hasNew=false;
+for(const item of pending)if(!state.known.has(item.id))hasNew=true;
+if(hasNew)beep();
+}
+state.known=freshIds;
+state.firstLoad=false;
+state.requests=pending;
+if(!pending.some(item=>item.id===state.selectedId))state.selectedId=pending[0]?pending[0].id:null;
+setOnline(true);
+render();
+}catch(error){
+setOnline(false);
+render();
+}finally{
+state.polling=false;
+}
+}
+$('connectionButton').addEventListener('click',poll);
+$('reconnectButton').addEventListener('click',poll);
+$('approveButton').addEventListener('click',()=>decide('allow'));
+$('rejectButton').addEventListener('click',()=>decide('deny'));
+$('detailsToggle').addEventListener('click',()=>{state.expanded=!state.expanded;const request=currentRequest();if(request)renderCommand(request)});
+$('copyButton').addEventListener('click',copyCommand);
+$('toastClose').addEventListener('click',hideToast);
+$('viewAllEvents').addEventListener('click',()=>{setTab('events');$('eventsTab').focus()});
+document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>setTab(button.dataset.tab)));
+document.querySelector('.content-tabs').addEventListener('keydown',event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();const next=state.tab==='approval'?'events':'approval';setTab(next);$(next==='approval'?'approvalTab':'eventsTab').focus()}});
+document.addEventListener('keydown',event=>{
+if(event.altKey||event.ctrlKey||event.metaKey||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;
+if(event.key.toLowerCase()==='a'&&currentRequest()&&state.online){event.preventDefault();decide('allow')}
+if(event.key.toLowerCase()==='r'&&currentRequest()&&state.online){event.preventDefault();decide('deny')}
+if(event.key==='Escape')hideToast();
+});
+window.addEventListener('offline',()=>{setOnline(false)});
+document.addEventListener('pointerdown',initAudio);
+document.addEventListener('keydown',initAudio);
+setInterval(()=>{
+const request=currentRequest();
+if(request)$('waitLabel').textContent='等待 '+formatWait(waitSeconds(request));
+document.querySelectorAll('[data-wait]').forEach(el=>{const item=state.requests.find(r=>r.id===el.dataset.wait);if(item)el.textContent=formatWait(waitSeconds(item))});
+},1000);
+render();
+poll();
+setInterval(poll,2000);
+</script>
+</body>
+</html>

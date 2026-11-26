@@ -1,0 +1,21 @@
+{
+  "name": "approval-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/server",
+    "packages/agent",
+    "packages/web"
+  ],
+  "scripts": {
+    "dev:server": "node packages/server/src/index.js",
+    "dev:web": "npm run dev -w @approval-hub/web",
+    "build": "npm run build -w @approval-hub/web",
+    "start": "npm run build && node packages/server/src/index.js",
+    "test": "node --test \"packages/*/test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
