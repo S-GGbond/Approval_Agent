@@ -1,0 +1,109 @@
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from backend.app.permissions import profiles
+
+
+@pytest.fixture()
+def fake_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("MACC_AGENTS_HOME", str(tmp_path))
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".codebuddy").mkdir()
+    (tmp_path / ".config" / "opencode").mkdir(parents=True)
+    (tmp_path / ".codex" / "config.toml").write_text(
+        'model = "x"\napproval_policy = "on-request"\nsandbox_mode = "workspace-write"\n\n'
+        '[model_providers.custom]\nname = "keep-me"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / ".claude" / "settings.json").write_text(
+        json.dumps({"model": "m", "hooks": {"PreToolUse": []}}), encoding="utf-8"
+    )
+    (tmp_path / ".codebuddy" / "settings.json").write_text(
+        json.dumps({"model": "m", "hooks": {"PreToolUse": []}}), encoding="utf-8"
+    )
+    (tmp_path / ".config" / "opencode" / "opencode.json").write_text(
+        json.dumps({"model": "m", "mcp": {"a": {"enabled": True}}}), encoding="utf-8"
+    )
+    return tmp_path
+
+
+def test_codex_manual_detected(fake_home):
+    assert profiles.current_profile("codex") == "manual"
+
+
+def test_codex_yolo_write_preserves_other_keys(fake_home):
+    profiles.apply_profile("codex", "yolo")
+    text = (fake_home / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert 'approval_policy = "never"' in text
+    assert 'sandbox_mode = "danger-full-access"' in text
+    assert '[model_providers.custom]' in text and 'name = "keep-me"' in text
+    assert profiles.current_profile("codex") == "yolo"
+    assert (fake_home / ".codex" / "config.toml.macc.bak").exists()
+
+
+def test_codex_roundtrip_back_to_manual(fake_home):
+    profiles.apply_profile("codex", "yolo")
+    profiles.apply_profile("codex", "manual")
+    assert profiles.current_profile("codex") == "manual"
+
+
+def test_claude_yolo_write_preserves_hooks(fake_home):
+    profiles.apply_profile("claude", "yolo")
+    data = json.loads((fake_home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert data["permissions"]["defaultMode"] == "bypassPermissions"
+    assert data["model"] == "m"
+    assert data["hooks"] == {"PreToolUse": []}
+    assert profiles.current_profile("claude") == "yolo"
+
+
+@pytest.mark.parametrize("profile", ["manual", "acceptEdits", "plan", "dontAsk", "yolo"])
+def test_codebuddy_all_profiles(fake_home, profile):
+    profiles.apply_profile("codebuddy", profile)
+    assert profiles.current_profile("codebuddy") == profile
+
+
+def test_opencode_allow_and_ask(fake_home):
+    profiles.apply_profile("opencode", "allow")
+    data = json.loads((fake_home / ".config" / "opencode" / "opencode.json").read_text(encoding="utf-8"))
+    assert data["permission"] == {"edit": "allow", "bash": "allow", "webfetch": "allow"}
+    assert data["mcp"] == {"a": {"enabled": True}}
+    assert profiles.current_profile("opencode") == "allow"
+    profiles.apply_profile("opencode", "ask")
+    assert profiles.current_profile("opencode") == "ask"
+
+
+def test_unsupported_agent_rejected(fake_home):
+    with pytest.raises(ValueError):
+        profiles.apply_profile("ghost", "yolo")
+
+
+def test_describe_contains_all_agents(fake_home):
+    payload = profiles.describe()
+    ids = {item["id"] for item in payload["agents"]}
+    assert ids == {"codex", "claude", "codebuddy", "opencode"}
+    assert all(item["supported"] for item in payload["agents"])
+
+def test_codex_detects_profile_section(fake_home):
+    (fake_home / ".codex" / "config.toml").write_text(
+        'model = "x"\n\n[profiles.yolo]\napproval_policy = "never"\n'
+        'sandbox_mode = "danger-full-access"\n\n[tui]\nx = 1\n',
+        encoding="utf-8",
+    )
+    assert profiles.current_profile("codex") == "yolo"
+
+
+def test_codex_write_inserts_top_level_before_first_section(fake_home):
+    (fake_home / ".codex" / "config.toml").write_text(
+        'model = "x"\n\n[profiles.yolo]\napproval_policy = "never"\n'
+        'sandbox_mode = "danger-full-access"\n',
+        encoding="utf-8",
+    )
+    profiles.apply_profile("codex", "manual")
+    text = (fake_home / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert text.index('approval_policy = "on-request"') < text.index("[profiles.yolo]")
+    assert "[profiles.yolo]" in text and 'sandbox_mode = "danger-full-access"' in text
+    assert profiles.current_profile("codex") == "manual"

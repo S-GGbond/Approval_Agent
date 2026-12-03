@@ -112,6 +112,20 @@ class HookBridge:
         }
 
     def _auto_decision(self, agent: str, event: str, payload: dict) -> dict | None:
+        """已停用：不再由 MACC 抓到请求后自动放行。
+
+        自动放行改为直接设置各 CLI 自身的权限模式（backend/app/permissions）。
+        此方法恒返回 None，所有决策事件都进入人工审批队列。
+        """
+        return None
+
+    def _rules_state(self) -> dict:
+        return {
+            "rules": {agent: dict(rule) for agent, rule in self.auto_rules.items()},
+            "recent_auto": [dict(item) for item in self.recent_auto],
+        }
+
+    def _auto_decision(self, agent: str, event: str, payload: dict) -> dict | None:
         mode = self.auto_rules.get(agent, {}).get("mode", "manual")
         tool_name = payload.get("tool_name", "")
         if not isinstance(tool_name, str):
@@ -230,10 +244,8 @@ class HookBridge:
             if event not in DECISION_EVENTS:
                 return {"ok": True}
 
-            automatic = self._auto_decision(agent, event, payload)
-            if automatic is not None:
-                return format_decision_response(agent, event, automatic)
-
+            # 不再在 MACC 层“抓到后自动放行”：自动放行改为各 CLI 自身的权限模式
+            # （见 backend/app/permissions/profiles.py）。此处所有决策事件一律进入人工队列。
             decision_id = uuid.uuid4().hex
             loop = asyncio.get_event_loop()
             fut = loop.create_future()
