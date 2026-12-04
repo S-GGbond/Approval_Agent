@@ -22,6 +22,9 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
+from ..history import HistoryStore
+from ..permissions import current_profile
+
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
 AUTO_RULE_MODES = {"manual", "read_only", "all"}
 READ_ONLY_TOOLS = {
@@ -60,8 +63,12 @@ class HookBridge:
     rules_path: Path | str | None = None
     auto_rules: dict[str, dict[str, str]] = field(default_factory=dict)
     recent_auto: list[dict] = field(default_factory=list)
+    _mode_cache: dict[str, tuple[float, str | None]] = field(default_factory=dict)
+    history_db: str | Path | None = None
+    history: HistoryStore = field(init=False)
 
     def __post_init__(self) -> None:
+        self.history = HistoryStore(self.history_db)
         self.rules_path = Path(self.rules_path) if self.rules_path else DEFAULT_RULES_PATH
         self.auto_rules = self._load_rules()
 
@@ -110,6 +117,19 @@ class HookBridge:
             "rules": {agent: dict(rule) for agent, rule in self.auto_rules.items()},
             "recent_auto": [dict(item) for item in self.recent_auto],
         }
+
+    def _agent_mode(self, agent: str) -> str | None:
+        """读取该 Agent 当前原生权限模式（短缓存，避免每次 hook 都读文件）。"""
+        now = time.time()
+        cached = self._mode_cache.get(agent)
+        if cached and now - cached[0] < 2:
+            return cached[1]
+        try:
+            mode = current_profile(agent)
+        except Exception:
+            mode = None
+        self._mode_cache[agent] = (now, mode)
+        return mode
 
     def _auto_decision(self, agent: str, event: str, payload: dict) -> dict | None:
         """已停用：不再由 MACC 抓到请求后自动放行。
@@ -244,21 +264,47 @@ class HookBridge:
             if event not in DECISION_EVENTS:
                 return {"ok": True}
 
-            # 不再在 MACC 层“抓到后自动放行”：自动放行改为各 CLI 自身的权限模式
-            # （见 backend/app/permissions/profiles.py）。此处所有决策事件一律进入人工队列。
+            # 该 Agent 自身已是 yolo / allow 时，hook 不应拦截：
+            # 直接放行，让 CLI 的原生权限模式生效（审批只服务于 manual 档）。
+            mode = self._agent_mode(agent)
+            if mode in ("yolo", "allow"):
+                now = time.time()
+                reason = f"{agent} permission mode is {mode}"
+                self.history.record(
+                    request_id=uuid.uuid4().hex, agent=agent, event=event, payload=payload,
+                    decision="allow", source="auto", reason=reason,
+                    created_at=now, decided_at=now, duration_ms=0,
+                )
+                return format_decision_response(agent, event, {
+                    "behavior": "allow",
+                    "reason": reason,
+                })
+
             decision_id = uuid.uuid4().hex
             loop = asyncio.get_event_loop()
             fut = loop.create_future()
+            created_at = time.time()
             self.pending[decision_id] = PendingDecision(
                 id=decision_id, agent=agent, event=event, payload=payload,
-                future=fut, created_at=time.time())
+                future=fut, created_at=created_at)
+            timed_out = False
             try:
                 decision = await asyncio.wait_for(fut, timeout=self.decision_timeout)
             except asyncio.TimeoutError:
+                timed_out = True
                 decision = {"behavior": "deny", "reason": "hook bridge decision timeout"}
             finally:
                 self.pending.pop(decision_id, None)
             self.resolved[decision_id] = decision
+            decided_at = time.time()
+            self.history.record(
+                request_id=decision_id, agent=agent, event=event, payload=payload,
+                decision=str(decision.get("behavior") or "deny"),
+                source="timeout" if timed_out else "manual",
+                reason=str(decision.get("reason") or ""),
+                created_at=created_at, decided_at=decided_at,
+                duration_ms=int((decided_at - created_at) * 1000),
+            )
             return format_decision_response(agent, event, decision)
 
         return app

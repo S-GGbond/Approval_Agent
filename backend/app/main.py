@@ -110,6 +110,30 @@ def create_app(host: str = "0.0.0.0", port: int = 8700) -> tuple:
             applied.append({"agent": agent, "profile": profile})
         return {"ok": True, "applied": applied, "state": describe()}
 
+    @app.get("/api/history/groups")
+    async def history_groups(authorization: str | None = Header(None),
+                             x_hook_token: str | None = Header(None)):
+        check_token(authorization, x_hook_token)
+        return {"groups": bridge.history.groups()}
+
+    @app.get("/api/history")
+    async def history_list(project: str | None = None, agent: str | None = None,
+                           q: str | None = None, limit: int = 50, offset: int = 0,
+                           authorization: str | None = Header(None),
+                           x_hook_token: str | None = Header(None)):
+        check_token(authorization, x_hook_token)
+        return bridge.history.list(project, agent, q, limit, offset)
+
+    @app.get("/api/history/{record_id}")
+    async def history_detail(record_id: str,
+                             authorization: str | None = Header(None),
+                             x_hook_token: str | None = Header(None)):
+        check_token(authorization, x_hook_token)
+        item = bridge.history.get(record_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="history record not found")
+        return item
+
     @app.get("/api/sessions/{agent}/{session_id}/log")
     async def get_session_log(agent: str, session_id: str, limit: int = 120,
                               authorization: str | None = Header(None),
