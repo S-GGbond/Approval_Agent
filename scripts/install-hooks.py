@@ -18,8 +18,9 @@ CODEBUDDY_EVENTS = CLAUDE_EVENTS + ["TaskCreated", "TaskCompleted"]
 
 
 def hook_entry(bridge: str, token: str, agent: str, event: str) -> dict:
-    cmd = (f"python3 {Path(__file__).resolve().parent}/{MARKER}.py "
-           f"--bridge {bridge} --token {token} --agent {agent} --event {event}")
+    script = Path(__file__).resolve().parent / f"{MARKER}.py"
+    cmd = (f'"{sys.executable}" "{script}" '
+           f"--agent {agent} --event {event}")
     matcher = {} if event not in ("PreToolUse", "PostToolUse", "PostToolUseFailure",
                                   "PermissionRequest") else {"matcher": ""}
     return {**matcher, "hooks": [{"type": "command", "command": cmd, "timeout": 580}]}
@@ -80,8 +81,6 @@ def main() -> int:
         uninstall(settings_path)
         return 0
 
-    if not args.bridge or not args.token:
-        ap.error("install 需要 --bridge 和 --token")
     events = CLAUDE_EVENTS if args.agent == "claude" else CODEBUDDY_EVENTS
     install(settings_path, args.bridge, args.token, args.agent, events)
     return 0

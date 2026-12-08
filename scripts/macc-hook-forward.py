@@ -34,8 +34,10 @@ def main() -> int:
     ap.add_argument("--event", required=True)
     args = ap.parse_args()
     file_bridge, file_token = load_bridge()
-    bridge = args.bridge or os.environ.get("MACC_BRIDGE") or file_bridge
-    token = args.token or os.environ.get("MACC_TOKEN") or file_token
+    # bridge.json 由 MACC 每次启动写入，令牌变更时也能自动跟随；
+    # 显式 --bridge/--token 仅作为文件缺失时的回退。
+    bridge = file_bridge or args.bridge or os.environ.get("MACC_BRIDGE")
+    token = file_token or args.token or os.environ.get("MACC_TOKEN")
     if not bridge or not token:
         return 0
 

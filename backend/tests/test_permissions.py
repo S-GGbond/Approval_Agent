@@ -107,3 +107,19 @@ def test_codex_write_inserts_top_level_before_first_section(fake_home):
     assert text.index('approval_policy = "on-request"') < text.index("[profiles.yolo]")
     assert "[profiles.yolo]" in text and 'sandbox_mode = "danger-full-access"' in text
     assert profiles.current_profile("codex") == "manual"
+
+
+def test_describe_reports_config_path(fake_home):
+    payload = profiles.describe()
+    codex = next(item for item in payload["agents"] if item["id"] == "codex")
+    claude = next(item for item in payload["agents"] if item["id"] == "claude")
+    assert codex["config_path"] == str(fake_home / ".codex" / "config.toml")
+    assert claude["config_path"] == str(fake_home / ".claude" / "settings.json")
+
+
+def test_describe_reads_live_file(fake_home):
+    # 直接改配置文件，describe 必须反映文件内容（不是缓存的写入值）
+    path = fake_home / ".claude" / "settings.json"
+    path.write_text(json.dumps({"permissions": {"defaultMode": "bypassPermissions"}}), encoding="utf-8")
+    claude = next(item for item in profiles.describe()["agents"] if item["id"] == "claude")
+    assert claude["current"] == "yolo"

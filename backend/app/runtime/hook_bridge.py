@@ -63,7 +63,6 @@ class HookBridge:
     rules_path: Path | str | None = None
     auto_rules: dict[str, dict[str, str]] = field(default_factory=dict)
     recent_auto: list[dict] = field(default_factory=list)
-    _mode_cache: dict[str, tuple[float, str | None]] = field(default_factory=dict)
     history_db: str | Path | None = None
     history: HistoryStore = field(init=False)
 
@@ -118,18 +117,20 @@ class HookBridge:
             "recent_auto": [dict(item) for item in self.recent_auto],
         }
 
-    def _agent_mode(self, agent: str) -> str | None:
-        """读取该 Agent 当前原生权限模式（短缓存，避免每次 hook 都读文件）。"""
-        now = time.time()
-        cached = self._mode_cache.get(agent)
-        if cached and now - cached[0] < 2:
-            return cached[1]
+    def _agent_mode(self, agent: str, payload: dict | None = None) -> str | None:
+        """优先使用 hook payload 里的实时权限模式，回退到配置文件（短缓存）。
+
+        Claude/CodeBuddy 的会话内权限切换不写配置文件，但会把 permission_mode
+        带进 hook 请求；以它为准，终端里关掉 yolo 后就能立即恢复人工审批。
+        """
+        live = _permission_mode_from_payload(payload)
+        if live is not None:
+            return live
+        # 每次实时读取各 CLI 的配置文件，避免使用过期缓存。
         try:
-            mode = current_profile(agent)
+            return current_profile(agent)
         except Exception:
-            mode = None
-        self._mode_cache[agent] = (now, mode)
-        return mode
+            return None
 
     def _auto_decision(self, agent: str, event: str, payload: dict) -> dict | None:
         """已停用：不再由 MACC 抓到请求后自动放行。
@@ -266,7 +267,7 @@ class HookBridge:
 
             # 该 Agent 自身已是 yolo / allow 时，hook 不应拦截：
             # 直接放行，让 CLI 的原生权限模式生效（审批只服务于 manual 档）。
-            mode = self._agent_mode(agent)
+            mode = self._agent_mode(agent, payload)
             if mode in ("yolo", "allow"):
                 now = time.time()
                 reason = f"{agent} permission mode is {mode}"
@@ -308,6 +309,32 @@ class HookBridge:
             return format_decision_response(agent, event, decision)
 
         return app
+
+
+def _permission_mode_from_payload(payload: dict | None) -> str | None:
+    if not isinstance(payload, dict):
+        return None
+    raw = payload.get("permission_mode")
+    if raw is None:
+        raw = payload.get("permissionMode")
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip().lower().replace("_", "")
+    if not value:
+        return None
+    if value in ("bypasspermissions", "yolo", "allow"):
+        return "yolo"
+    if value == "acceptedits":
+        return "acceptEdits"
+    if value == "plan":
+        return "plan"
+    if value in ("dontask", "dontaskme"):
+        return "dontAsk"
+    if value == "auto":
+        return "auto"
+    if value in ("default", "manual"):
+        return "manual"
+    return "manual"
 
 
 def format_decision_response(agent: str, event: str, decision: dict) -> dict:

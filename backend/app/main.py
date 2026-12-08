@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import secrets
+import socket
 from pathlib import Path
 
 import uvicorn
@@ -19,20 +20,22 @@ from fastapi.staticfiles import StaticFiles
 from .clipboard import read_clipboard
 from .dialogs import list_workspaces, pick_directory, remember_workspace
 from .permissions import apply_profile, describe
+from .platforms import config_dir, detect_bridge_host
 from .runtime.hook_bridge import HookBridge
 from .sessions import read_session_log
 from .terminals import TerminalManager
 
 INDEX_FILE = Path(__file__).resolve().parent / "static" / "index.html"
 STATIC_DIR = INDEX_FILE.parent
-CONFIG_DIR = Path.home() / ".config" / "macc"
+def _config_dir() -> Path:
+    return config_dir()
 
 
 def _resolve_token() -> str:
     env_token = os.environ.get("MACC_TOKEN")
     if env_token:
         return env_token
-    token_file = CONFIG_DIR / "token"
+    token_file = _config_dir() / "token"
     try:
         existing = token_file.read_text(encoding="utf-8").strip()
         if existing:
@@ -40,7 +43,7 @@ def _resolve_token() -> str:
     except OSError:
         pass
     token = secrets.token_hex(16)
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    _config_dir().mkdir(parents=True, exist_ok=True)
     token_file.write_text(token + "\n", encoding="utf-8")
     try:
         token_file.chmod(0o600)
@@ -49,11 +52,16 @@ def _resolve_token() -> str:
     return token
 
 
+def _detect_local_ip() -> str:
+    return detect_bridge_host()
+
+
 def _write_bridge_info(port: int, token: str) -> None:
     """把 bridge 地址与令牌写到固定文件，供各 Agent 的插件/转发器读取。"""
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    info_file = CONFIG_DIR / "bridge.json"
-    payload = {"base": f"http://127.0.0.1:{port}", "token": token}
+    _config_dir().mkdir(parents=True, exist_ok=True)
+    info_file = _config_dir() / "bridge.json"
+    host = _detect_local_ip()
+    payload = {"base": f"http://{host}:{port}", "host": host, "port": port, "token": token}
     info_file.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
     try:
         info_file.chmod(0o600)
@@ -109,6 +117,13 @@ def create_app(host: str = "0.0.0.0", port: int = 8700) -> tuple:
                 raise HTTPException(status_code=500, detail="could not write agent config") from exc
             applied.append({"agent": agent, "profile": profile})
         return {"ok": True, "applied": applied, "state": describe()}
+
+    @app.get("/api/host")
+    async def get_host(authorization: str | None = Header(None),
+                       x_hook_token: str | None = Header(None)):
+        check_token(authorization, x_hook_token)
+        host = _detect_local_ip()
+        return {"host": host, "port": port, "base": f"http://{host}:{port}"}
 
     @app.get("/api/history/groups")
     async def history_groups(authorization: str | None = Header(None),
@@ -268,7 +283,7 @@ def main() -> None:
     bridge.token = _resolve_token()
     _write_bridge_info(port, bridge.token)
     print(f"[macc] token: {bridge.token}")
-    print(f"[macc] open: http://<host-ip>:{port}/?token={bridge.token}")
+    print(f"[macc] open: http://{_detect_local_ip()}:{port}/?token={bridge.token}")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 

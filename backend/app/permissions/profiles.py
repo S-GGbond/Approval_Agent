@@ -14,21 +14,18 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from ..platforms import agent_config_path
+
 BACKUP_SUFFIX = ".macc.bak"
 
 
-def _home() -> Path:
-    return Path(os.environ.get("MACC_AGENTS_HOME") or Path.home())
-
-
 def _paths() -> dict[str, Path]:
-    home = _home()
-    return {
-        "codex": home / ".codex" / "config.toml",
-        "claude": home / ".claude" / "settings.json",
-        "codebuddy": home / ".codebuddy" / "settings.json",
-        "opencode": home / ".config" / "opencode" / "opencode.json",
-    }
+    result = {}
+    for agent in ("codex", "claude", "codebuddy", "opencode"):
+        path = agent_config_path(agent)
+        if path is not None:
+            result[agent] = path
+    return result
 
 
 AGENTS: dict[str, dict[str, Any]] = {
@@ -286,12 +283,15 @@ def apply_profile(agent: str, profile: str) -> None:
 
 def describe() -> dict:
     agents = []
+    paths = _paths()
     for agent, spec in AGENTS.items():
+        path = paths.get(agent)
         agents.append({
             "id": agent,
             "label": spec["label"],
             "supported": spec["supported"],
             "channel": spec["channel"],
+            "config_path": str(path) if path is not None else "",
             "options": spec["options"],
             "current": current_profile(agent) if spec["supported"] else None,
         })

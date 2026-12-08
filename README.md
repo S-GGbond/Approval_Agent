@@ -35,9 +35,20 @@
 
 > 设置只对新启动的会话生效；运行中的 CLI 需要重启或在其自身界面切档。
 
+## 跨平台支持
+
+| 能力 | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| 配置目录 | `~/.config/macc` | `~/Library/Application Support/macc` | `%APPDATA%\macc` |
+| 系统目录选择 | zenity / kdialog | osascript | tkinter |
+| 剪贴板（文本/文件/图片） | xclip | pbpaste / osascript | PowerShell `Get-Clipboard` |
+| 托管终端（PTY） | 标准 pty | 标准 pty | pywinpty（ConPTY）；未安装时回退管道文本 |
+
+Windows 的终端建议安装 `pywinpty`（已在 `pyproject.toml` 中作为 `sys_platform == 'win32'` 条件依赖，`uv sync` 会自动安装）。未安装时服务仍可运行，但终端为纯文本模式（无 TUI/尺寸自适应）。
+
 ## 快速开始
 
-环境：Python 3.11+（推荐 [uv](https://docs.astral.sh/uv/) 或 pip），Linux 桌面环境。
+环境：Python 3.11+（推荐 [uv](https://docs.astral.sh/uv/) 或 pip）。支持 Linux / macOS / Windows。
 
 ```bash
 # 安装依赖
@@ -85,6 +96,54 @@ scripts/                              # Hook 安装/转发/探测脚本
 integrations/opencode/macc-approval.js
 backend/tests/                        # pytest 用例
 ```
+
+## 打包与部署
+
+### 已构建产物（Linux）
+
+| 产物 | 路径 | 说明 |
+| --- | --- | --- |
+| Docker 镜像 | `macc:latest`（约 275MB） | 页面 200、健康检查 healthy、权限 API 已实测 |
+| Linux 可执行目录 | `dist/MACC/`（约 69MB） | 运行 `./dist/MACC/MACC`，自动打开浏览器 |
+| Debian 安装包 | `dist/macc_0.1.0_amd64.deb`（约 23MB） | `sudo dpkg -i` 后执行 `macc` |
+| Linux 压缩包 | `dist/macc-linux-amd64-0.1.0.tar.gz`（约 27MB） | 解压后运行 `./MACC` |
+
+> `dist/` 与 PyInstaller 的 `build/` 已在 `.gitignore` 中，产物不随仓库发布；按下面命令在本机构建。
+
+
+### Docker
+
+```bash
+docker compose -f compose.yaml up --build
+# 或
+docker build -t macc .
+docker run -d --name macc -p 8700:8700 -v macc-config:/root/.config/macc -v "$PWD/data:/app/data" macc
+```
+
+- 访问 `http://<host-ip>:8700/?token=<token>`；令牌在首次启动的容器日志中输出（`docker logs macc`），也可用 `MACC_TOKEN` 固定。
+- 镜像内**不包含** Codex / Claude / CodeBuddy / OpenCode 的 CLI，因此「托管终端」不可用；审批队列、历史、页面与接口可用。
+- 若要让主机 CLI 的 hook 指向容器，请使用容器映射地址与令牌；容器和 CLI 同网络时最省事。
+
+### Linux 安装包
+
+```bash
+bash packaging/build/build-linux.sh
+sudo dpkg -i dist/macc_0.1.0_amd64.deb
+macc
+```
+
+- 产物：`dist/MACC/`（onedir）、`dist/macc_0.1.0_amd64.deb`、`dist/macc-linux-amd64-0.1.0.tar.gz`。
+- 也可解压 tar 后直接运行 `./MACC`（会自动打开浏览器）。
+- 配置写在 `~/.config/macc`，历史库在 `data/macc.sqlite3`。
+
+### Windows / macOS
+
+PyInstaller 不能交叉编译，需在对应系统执行：
+
+- Windows：`powershell -ExecutionPolicy Bypass -File packaging\build\build-windows.ps1` → `dist\MACC\MACC.exe`；可再用 Inno Setup / NSIS 做安装包。
+- macOS：`bash packaging/build/build-macos.sh` → `dist/MACC.app`；可用 `hdiutil` 生成 dmg。
+
+macOS 首次运行可能需要在「隐私与安全性」中允许。
 
 ## 测试
 

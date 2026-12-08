@@ -12,11 +12,13 @@ import subprocess
 import time
 from pathlib import Path
 
+from .platforms import config_dir, pick_directory as _platform_pick_directory
+
 MAX_WORKSPACES = 12
 
 
 def _config_dir() -> Path:
-    return Path(os.environ.get("MACC_CONFIG_DIR") or (Path.home() / ".config" / "macc"))
+    return config_dir()
 
 
 def _workspaces_file() -> Path:
@@ -61,28 +63,5 @@ def remember_workspace(path: str) -> list[dict]:
 
 
 def pick_directory(initial: str | None = None) -> str | None:
-    """调用系统原生目录选择框，返回绝对路径；用户取消或环境不支持时返回 None。"""
-    env = os.environ.copy()
-    if shutil.which("zenity"):
-        command = ["zenity", "--file-selection", "--directory", "--title=选择工作目录"]
-        if initial and os.path.isdir(str(initial)):
-            command.append("--filename=" + str(initial).rstrip("/") + "/")
-        try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=180, env=env)
-            if result.returncode == 0:
-                chosen = result.stdout.strip()
-                return chosen or None
-            return None
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    if shutil.which("kdialog"):
-        try:
-            result = subprocess.run(
-                ["kdialog", "--getexistingdirectory", str(initial or os.path.expanduser("~"))],
-                capture_output=True, text=True, timeout=180, env=env,
-            )
-            if result.returncode == 0:
-                return result.stdout.strip() or None
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    return None
+    """调用当前平台的系统目录选择框，返回绝对路径。"""
+    return _platform_pick_directory(initial)

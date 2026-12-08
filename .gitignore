@@ -7,3 +7,4 @@ dist/
 data/
 .codeartsdoer/
 .DS_Store
+/build/

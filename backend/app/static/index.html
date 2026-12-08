@@ -369,6 +369,7 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:700;letter-spacing:.01em
 .rule-channel{font-family:var(--font-mono);font-size:11px;font-weight:500;color:var(--ink-soft);margin-left:8px;border:1px dashed var(--line-strong);border-radius:4px;padding:1px 6px}
 .rule-desc{margin:8px 0 0;color:var(--ink-soft);font-size:12px;line-height:1.6}
 .rule-unsupported{margin:0;color:var(--ink-faint);font-size:13px}
+.settings-reload{margin:0 0 14px}
 .rule-option{position:relative;display:flex;margin:0}
 .rule-option input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .rule-option span{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;padding:6px 8px;border:1.6px solid var(--line-strong);border-radius:7px 10px 6px 9px;background:var(--paper);color:var(--ink-soft);font-size:13px;text-align:center}
@@ -497,7 +498,7 @@ h1{font-size:29px}
 <div class="app" id="app">
 <header class="topbar">
 <div class="brand"><span class="brand-name">MACC</span><span class="brand-sub">多 Agent 审批中心</span></div>
-<div class="host-status"><span class="signal-dot" id="hostSignal"></span><div class="host-copy"><span>本地服务</span><strong>Hook Bridge</strong></div></div>
+<div class="host-status"><span class="signal-dot" id="hostSignal"></span><div class="host-copy"><strong id="hostAddress">正在获取服务地址…</strong></div></div>
 <div class="top-actions"><div class="traffic-lights" id="trafficLights" role="status" aria-label="全局状态灯" title="红灯：连接异常；黄灯：有待审批；绿灯：正常空闲"><span class="traffic-lamp red" id="trafficRed" aria-hidden="true"></span><span class="traffic-lamp yellow" id="trafficYellow" aria-hidden="true"></span><span class="traffic-lamp green" id="trafficGreen" aria-hidden="true"></span></div><span class="pending-count"><strong id="headerCount">0</strong> 待审批</span><button class="connection-button history-button" id="historyButton" type="button" aria-label="历史审批" title="历史审批"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="history-label">历史</span></button>
 <button class="connection-button terminal-button" id="terminalButton" type="button" aria-label="打开终端" title="终端">终端</button>
 <button class="connection-button settings-button" id="settingsButton" type="button" aria-label="权限模式设置" title="权限模式设置" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="settings-label">权限模式</span></button><button class="connection-button" id="connectionButton" type="button" aria-label="立即重新连接" title="点击立即重新连接"><span class="signal-dot" id="connectionSignal"></span><span id="connectionLabel">连接中</span><span class="connection-long" id="connectionHint">· 轮询</span></button></div>
@@ -546,7 +547,7 @@ h1{font-size:29px}
 <section class="context-section" id="sessionLogSection"><h3>会话日志</h3><pre class="session-log" id="sessionLog"></pre><p class="context-footnote" id="sessionLogNote"></p></section>
 </div>
 <div id="emptyContext"><section class="context-section"><h3>会话上下文</h3><p class="context-agent">暂无选中请求</p><p class="context-footnote">选择一条待审批请求后，这里会显示该会话的详细信息与关联事件。</p></section><section class="context-section" id="decisionSection" hidden><h3>本次处理记录</h3><div class="timeline" id="decisionTimeline"></div></section></div>
-<p class="context-footnote">所有数据来自本地 Hook Bridge 实时接口。<br>批准或拒绝会立即下发给对应 Agent。</p>
+<p class="context-footnote">所有数据来自服务实时接口。<br>批准或拒绝会立即下发给对应 Agent。</p>
 </aside>
 </div>
 </div>
@@ -556,6 +557,7 @@ h1{font-size:29px}
 <header class="modal-header"><h2 id="settingsTitle">权限模式设置</h2><button class="modal-close" id="settingsClose" type="button" aria-label="关闭权限模式设置"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
 <div class="modal-body">
 <p class="settings-intro">这里设置的是各 Agent 自身的权限模式：保存后会直接写入该 CLI 的全局配置（原文件备份为 <code>.macc.bak</code>），让它在源头按该档位运行，而不是 MACC 抓到请求后再自动放行。修改对新启动的会话生效。</p>
+<p class="settings-reload"><button class="text-button" id="settingsReload" type="button">重新读取各 CLI 配置文件</button></p>
 <p class="settings-danger" id="settingsDanger" role="alert" hidden>注意：选择「YOLO 全放行」会让该 Agent 跳过所有审批、可直接执行高危命令，请确认你了解风险。</p>
 <div id="settingsAgents"></div>
 </div>
@@ -1039,7 +1041,7 @@ $('settingsAgents').innerHTML=agents.map((agent,index)=>{
 if(!agent.supported)return '<div class="agent-rule"><strong class="agent-rule-name">'+esc(agent.label)+'<span class="rule-channel">暂不支持</span></strong><p class="rule-unsupported">该 Agent 没有可用的 CLI 权限接口，无法在此设置权限模式。</p></div>';
 const selected=state.settingsDraft[agent.id];
 const current=(agent.options||[]).find(option=>option.id===selected)||{};
-return '<div class="agent-rule"><strong class="agent-rule-name">'+esc(agent.label)+'<span class="rule-channel">'+esc(agent.channel)+'</span></strong><div class="agent-rule-options" role="radiogroup" aria-label="'+esc(agent.label)+' 权限模式">'+(agent.options||[]).map(option=>'<label class="rule-option'+(option.id==='yolo'?' danger':'')+'" title="'+esc(option.desc)+'"><input type="radio" name="perm-'+index+'" value="'+esc(option.id)+'" data-agent="'+esc(agent.id)+'"'+(selected===option.id?' checked':'')+'><span>'+esc(option.label)+'</span></label>').join('')+'</div><p class="rule-desc">'+esc(current.desc||'')+'</p></div>';
+return '<div class="agent-rule"><strong class="agent-rule-name">'+esc(agent.label)+'<span class="rule-channel" title="'+esc(agent.config_path||'')+'">读取自 '+esc(agent.channel)+'</span></strong><div class="agent-rule-options" role="radiogroup" aria-label="'+esc(agent.label)+' 权限模式">'+(agent.options||[]).map(option=>'<label class="rule-option'+(option.id==='yolo'?' danger':'')+'" title="'+esc(option.desc)+'"><input type="radio" name="perm-'+index+'" value="'+esc(option.id)+'" data-agent="'+esc(agent.id)+'"'+(selected===option.id?' checked':'')+'><span>'+esc(option.label)+'</span></label>').join('')+'</div><p class="rule-desc">'+esc(current.desc||'')+'</p></div>';
 }).join('');
 }
 function updateSettingsFooter(){
@@ -1183,6 +1185,18 @@ $('rejectButton').addEventListener('click',()=>decide('deny'));
 $('batchApproveButton').addEventListener('click',batchApprove);
 $('batchApproveButtonMobile').addEventListener('click',batchApprove);
 $('settingsButton').addEventListener('click',openSettings);
+$('settingsReload').addEventListener('click',async()=>{
+if(state.settingsSaving)return;
+try{
+const data=await api('/api/permissions');
+state.permissions=data;
+syncDraftFromPermissions();
+renderSettingsAgents();
+state.settingsDirty=false;
+updateSettingsFooter();
+showToast('已重新读取','已按各 CLI 的配置文件刷新权限模式。','approved');
+}catch(error){showToast('读取失败','无法读取权限配置文件。','rejected')}
+});
 $('settingsClose').addEventListener('click',closeSettings);
 $('settingsCancel').addEventListener('click',closeSettings);
 $('settingsSave').addEventListener('click',saveSettings);
@@ -1422,8 +1436,9 @@ screen.style.height=h+'px';
 screen.style.transform='scale('+scale+')';
 }
 function modalNode(){return document.querySelector('.terminal-modal')}
-function minimizeTerminal(){
+function minimizeTerminal(resetPosition){
 if(state.terminalMinimized||!state.term)return;
+if(resetPosition){state.miniPos=null;state.miniSnapDir=null;state.miniHover=false}
 const size=miniSize();
 const pos=miniPos();
 const target={left:pos.left,top:pos.top,width:size.width,height:size.height};
@@ -1930,9 +1945,15 @@ $('historyButton').addEventListener('click',openHistory);
 $('historyButtonMobile').addEventListener('click',openHistory);
 $('historyClose').addEventListener('click',closeHistory);
 $('historyBackdrop').addEventListener('click',event=>{if(event.target===$('historyBackdrop'))closeHistory()});
+api('/api/host').then(data=>{const el=$('hostAddress');if(el&&data.host){el.textContent=data.host+':'+data.port;el.title=data.base}}).catch(()=>{const el=$('hostAddress');if(el){el.textContent=location.host;el.title=location.origin}});
 $('terminalButton').addEventListener('click',openTerminal);
 $('terminalClose').addEventListener('click',closeTerminalOverlay);
-$('terminalMinimize').addEventListener('click',minimizeTerminal);
+$('terminalBackdrop').addEventListener('click',event=>{
+if(event.target!==$('terminalBackdrop'))return;
+const hasSessions=(Array.isArray(state.terminals)&&state.terminals.length)||state.activeTerminal;
+if(hasSessions&&state.term)minimizeTerminal(true);else closeTerminalOverlay();
+});
+$('terminalMinimize').addEventListener('click',()=>minimizeTerminal());
 $('terminalScrollBottom').addEventListener('click',scrollTerminalToBottom);
 $('terminalMiniPreview').addEventListener('click',restoreTerminal);
 $('terminalMiniClose').addEventListener('click',closeMini);

@@ -7,34 +7,15 @@
 from __future__ import annotations
 
 import hashlib
-import subprocess
+import os
+import re
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from . import platforms
+
 MAX_FILES = 20
-
-
-def _xclip_text(target: str) -> str:
-    try:
-        result = subprocess.run(
-            ["xclip", "-selection", "clipboard", "-t", target, "-o"],
-            capture_output=True, text=True, timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return result.stdout if result.returncode == 0 else ""
-
-
-def _xclip_bytes(target: str) -> bytes:
-    try:
-        result = subprocess.run(
-            ["xclip", "-selection", "clipboard", "-t", target, "-o"],
-            capture_output=True, timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return b""
-    return result.stdout if result.returncode == 0 else b""
 
 
 def _paths_from_uri_list(raw: str) -> list[str]:
@@ -43,9 +24,12 @@ def _paths_from_uri_list(raw: str) -> list[str]:
         line = line.strip()
         if not line or line in ("copy", "cut"):
             continue
-        if not line.startswith("file://"):
+        if line.startswith("file://"):
+            path = unquote(urlparse(line).path)
+        elif os.path.isabs(line) or re.match(r"^[A-Za-z]:[\\/]", line):
+            path = line
+        else:
             continue
-        path = unquote(urlparse(line).path)
         if path and Path(path).exists():
             paths.append(path)
         if len(paths) >= MAX_FILES:
@@ -54,23 +38,16 @@ def _paths_from_uri_list(raw: str) -> list[str]:
 
 
 def read_clipboard() -> dict:
-    for target in ("text/uri-list", "x-special/gnome-copied-files"):
-        raw = _xclip_text(target)
-        if not raw:
-            continue
-        paths = _paths_from_uri_list(raw)
-        if paths:
-            return {"paths": paths, "text": "", "kind": "files"}
+    raw = platforms.clipboard_paths_text()
+    paths = _paths_from_uri_list(raw) if raw else []
+    if paths:
+        return {"paths": paths, "text": "", "kind": "files"}
 
-    text = ""
-    for target in ("text/plain", "UTF8_STRING", "STRING"):
-        text = _xclip_text(target)
-        if text:
-            break
+    text = platforms.clipboard_text()
     if text:
         return {"paths": [], "text": text[:100000], "kind": "text"}
 
-    image = _xclip_bytes("image/png")
+    image = platforms.clipboard_image_bytes()
     if image:
         folder = Path(tempfile.gettempdir()) / "macc-paste"
         folder.mkdir(parents=True, exist_ok=True)

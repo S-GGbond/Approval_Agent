@@ -1,0 +1,16 @@
+services:
+  macc:
+    build: .
+    image: macc:latest
+    container_name: macc
+    ports:
+      - "8700:8700"
+    environment:
+      MACC_HOST: 0.0.0.0
+      MACC_PORT: "8700"
+    volumes:
+      - macc-config:/root/.config/macc
+      - ./data:/app/data
+    restart: unless-stopped
+volumes:
+  macc-config:
