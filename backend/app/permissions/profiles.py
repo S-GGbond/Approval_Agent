@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,7 @@ BACKUP_SUFFIX = ".macc.bak"
 
 def _paths() -> dict[str, Path]:
     result = {}
-    for agent in ("codex", "claude", "codebuddy", "opencode"):
+    for agent in AGENTS:
         path = agent_config_path(agent)
         if path is not None:
             result[agent] = path
@@ -59,6 +61,8 @@ AGENTS: dict[str, dict[str, Any]] = {
         ],
         "config": {
             "manual": "default",
+            "auto": "auto",
+            "dontAsk": "dontAsk",
             "acceptEdits": "acceptEdits",
             "plan": "plan",
             "yolo": "bypassPermissions",
@@ -77,6 +81,7 @@ AGENTS: dict[str, dict[str, Any]] = {
         ],
         "config": {
             "manual": "default",
+            "auto": "auto",
             "acceptEdits": "acceptEdits",
             "plan": "plan",
             "dontAsk": "dontAsk",
@@ -96,7 +101,224 @@ AGENTS: dict[str, dict[str, Any]] = {
             "allow": {"edit": "allow", "bash": "allow", "webfetch": "allow"},
         },
     },
+    "grok": {
+        "label": "Grok",
+        "supported": True,
+        "channel": "config.toml",
+        "options": [],
+        "config": {},
+    },
 }
+
+
+def _option(value: str, label: str, desc: str, danger: bool = False) -> dict:
+    return {"id": value, "label": label, "desc": desc, "danger": danger}
+
+
+def _control(key: str, label: str, group: str, options: list[dict], hint: str = "") -> dict:
+    return {"id": key, "label": label, "group": group, "options": options, "hint": hint}
+
+
+PERMISSION_MODES = [
+    _option("default", "Default", "按 CLI 的默认权限规则处理工具。"),
+    _option("auto", "Auto", "由 CLI 自动审查工具请求。"),
+    _option("acceptEdits", "Accept Edits", "自动接受受支持的文件编辑，其他工具仍按权限规则处理。"),
+    _option("plan", "Plan", "进入规划模式。"),
+    _option("dontAsk", "Don't Ask", "不弹出权限确认，按 CLI 的规则处理未预先允许的工具。"),
+    _option("bypassPermissions", "Bypass Permissions", "跳过 CLI 的常规权限提示。", True),
+]
+NATIVE_CONTROLS = {
+    "codex": [
+        _control("sandbox_mode", "沙箱", "work", [
+            _option("read-only", "Read-only", "以只读沙箱运行命令。"),
+            _option("workspace-write", "Workspace Write", "允许在工作区和可写目录中写入。"),
+            _option("danger-full-access", "Full Access", "命令不受文件系统沙箱限制。", True),
+        ], "Codex 的 Plan 模式在会话内切换。"),
+        _control("approval_policy", "原生审批策略", "approval", [
+            _option("on-request", "On Request", "由 Codex 决定何时请求批准。"),
+            _option("never", "Never", "Codex 不发起原生审批。", True),
+        ]),
+    ],
+    "claude": [_control("defaultMode", "会话默认模式", "work", PERMISSION_MODES,
+                        "Claude Code 也使用此模式决定原生权限提示。")],
+    "codebuddy": [_control("defaultMode", "会话默认模式", "work", PERMISSION_MODES,
+                           "CodeBuddy 也使用此模式决定原生权限提示，高风险操作仍受其规则约束。")],
+    "opencode": [
+        _control("default_agent", "默认 Agent", "work", [
+            _option("build", "Build", "以构建 Agent 启动。"),
+            _option("plan", "Plan", "以规划 Agent 启动。"),
+        ]),
+        _control("permission", "原生审批策略", "approval", [
+            _option("ask", "Ask", "edit、bash、webfetch 默认询问。"),
+            _option("allow", "Allow", "edit、bash、webfetch 默认允许。", True),
+        ], "保留其他工具和已定义的细分规则。"),
+    ],
+    "grok": [_control("permission_mode", "默认交互模式", "work", [
+        _option("ask", "Ask", "按 Grok 的原生规则询问。"),
+        _option("auto", "Auto", "使用 Grok 的自动审查。"),
+        _option("always-approve", "Always Approve", "跳过常规交互确认，仍执行原生限制和 hook。", True),
+    ], "Grok 的 Plan 模式在会话内切换。")],
+}
+OPEN_CODE_JSONC_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\r\n]*|/\*[\s\S]*?\*/|,')
+OPEN_CODE_TOOLS = ("edit", "bash", "webfetch")
+
+
+def _json_text(text: str, jsonc: bool) -> str:
+    if not jsonc:
+        return text
+
+    def replace(token: re.Match) -> str:
+        value = token[0]
+        if value.startswith("/"):
+            return re.sub(r"[^\r\n]", " ", value)
+        return value
+
+    cleaned = OPEN_CODE_JSONC_TOKEN.sub(replace, text)
+    return OPEN_CODE_JSONC_TOKEN.sub(
+        lambda token: " " if token[0] == "," and cleaned[token.end():].lstrip()[:1] in ("}", "]") else token[0],
+        cleaned,
+    )
+
+
+def _read_native(path: Path) -> tuple[str, dict]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "", {}
+    if path.suffix == ".toml":
+        return text, tomllib.loads(text)
+    data = json.loads(_json_text(text, path.suffix == ".jsonc"))
+    if not isinstance(data, dict):
+        raise ValueError("CLI config must contain an object")
+    return text, data
+
+
+def _set_opencode_key(text: str, data: dict, setting: str, value: str | dict, jsonc: bool) -> str:
+    if not text:
+        return json.dumps({setting: value}, indent=2) + "\n"
+    clean = _json_text(text, jsonc)
+    decoder = json.JSONDecoder()
+    position = len(clean) - len(clean.lstrip()) + 1
+    while clean[position:].lstrip()[0] != "}":
+        position += len(clean[position:]) - len(clean[position:].lstrip())
+        key, key_end = decoder.raw_decode(clean, position)
+        position = clean.index(":", key_end) + 1
+        position += len(clean[position:]) - len(clean[position:].lstrip())
+        _, end = decoder.raw_decode(clean, position)
+        if key == setting:
+            result = text[:position] + json.dumps(value, ensure_ascii=False) + text[end:]
+            break
+        position = end + len(clean[end:]) - len(clean[end:].lstrip())
+        if clean[position] == ",":
+            position += 1
+    else:
+        opening = clean.index("{") + 1
+        entry = f"\n  {json.dumps(setting)}: {json.dumps(value, ensure_ascii=False)}"
+        result = text[:opening] + entry + ("," if data else "") + text[opening:]
+    if json.loads(_json_text(result, jsonc)) != {**data, setting: value}:
+        raise ValueError(f"could not update OpenCode {setting} safely")
+    return result
+
+
+def _set_native_toml(text: str, data: dict, key: str, value: str, section: str = "") -> str:
+    expected = {**data}
+    if section:
+        current = data.get(section, {})
+        if not isinstance(current, dict):
+            raise ValueError(f"invalid TOML section: {section}")
+        expected[section] = {**current, key: value}
+    else:
+        expected[key] = value
+
+    header = re.compile(r"^[ \t]*\[\[?[^\r\n]*\][ \t]*(?:#.*)?$", re.MULTILINE)
+    assignment = re.compile(rf"(?m)^([ \t]*{re.escape(key)}[ \t]*=[ \t]*)[^\r\n]*")
+    headers = list(header.finditer(text))
+    start = 0
+    end = headers[0].start() if headers else len(text)
+    if section:
+        for index, match in enumerate(headers):
+            if re.fullmatch(rf"\[\s*{re.escape(section)}\s*\]", match[0].split("#", 1)[0].strip()):
+                start = text.index("\n", match.start()) + 1 if "\n" in text[match.end():] else len(text)
+                end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
+                break
+        else:
+            result = f'{text.rstrip()}\n\n[{section}]\n{key} = {json.dumps(value)}\n'.lstrip("\n")
+            if tomllib.loads(result) != expected:
+                raise ValueError(f"could not update TOML key safely: {section}.{key}")
+            return result
+    segment = text[start:end]
+    match = assignment.search(segment)
+    if match:
+        old = match[0][len(match[1]):]
+        comment = re.fullmatch(r'''(?:"[^"\r\n]*"|'[^'\r\n]*')([ \t]*#.*)?[ \t]*''', old)
+        suffix = comment[1] if comment and comment[1] else ""
+        updated = segment[:match.start()] + match[1] + json.dumps(value) + suffix + segment[match.end():]
+    else:
+        prefix = "\n" if text[:end] and not text[:end].endswith("\n") else ""
+        updated = segment + f"{prefix}{key} = {json.dumps(value)}\n"
+    result = text[:start] + updated + text[end:]
+    if tomllib.loads(result) != expected:
+        raise ValueError(f"could not update TOML key safely: {key}")
+    return result
+
+
+def _native_values(agent: str, path: Path) -> dict:
+    _, data = _read_native(path)
+    if agent in ("claude", "codebuddy"):
+        return data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
+    if agent == "grok":
+        ui = data.get("ui")
+        if not isinstance(ui, dict):
+            return {}
+        mode = ui.get("permission_mode", ui.get("approval_mode"))
+        aliases = {"default": "ask", "bypassPermissions": "always-approve"}
+        return {"permission_mode": aliases.get(mode, mode)} if isinstance(mode, str) else {}
+    if agent == "opencode":
+        permissions = data.get("permission")
+        if isinstance(permissions, dict):
+            values = [permissions.get(tool) for tool in OPEN_CODE_TOOLS]
+            defaults = [value.get("*") if isinstance(value, dict) else value for value in values]
+            if defaults[0] in ("ask", "allow") and all(value == defaults[0] for value in defaults):
+                permissions = defaults[0]
+            else:
+                permissions = "自定义规则"
+        return {"default_agent": data.get("default_agent"), "permission": permissions}
+    return data
+
+
+def apply_native_control(agent: str, control: str, value: str) -> None:
+    spec = next((item for item in NATIVE_CONTROLS.get(agent, []) if item["id"] == control), None)
+    if spec is None or value not in {option["id"] for option in spec["options"]}:
+        raise ValueError(f"unsupported native setting for {agent}: {control}={value}")
+    path = _paths()[agent]
+    text, data = _read_native(path)
+    if agent in ("codex", "grok"):
+        updated = _set_native_toml(text, data, control, value, "ui" if agent == "grok" else "")
+    elif agent == "opencode":
+        native_value: str | dict = value
+        if control == "permission":
+            existing = data.get("permission", {})
+            if isinstance(existing, str):
+                existing = {"*": existing}
+            if not isinstance(existing, dict):
+                raise ValueError("invalid OpenCode permission rules")
+            native_value = dict(existing)
+            for tool in OPEN_CODE_TOOLS:
+                rule = existing.get(tool)
+                if isinstance(rule, dict):
+                    native_value[tool] = {"*": value, **{key: action for key, action in rule.items() if key != "*"}}
+                else:
+                    native_value[tool] = value
+        updated = _set_opencode_key(text, data, control, native_value, path.suffix == ".jsonc")
+    else:
+        permissions = data.setdefault("permissions", {})
+        if not isinstance(permissions, dict):
+            raise ValueError("permissions must contain an object")
+        permissions[control] = value
+        updated = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    if updated != text:
+        _backup_once(path)
+        _atomic_write(path, updated)
 
 
 def _backup_once(path: Path) -> None:
@@ -286,6 +508,12 @@ def describe() -> dict:
     paths = _paths()
     for agent, spec in AGENTS.items():
         path = paths.get(agent)
+        try:
+            values = _native_values(agent, path) if path is not None else {}
+            config_error = False
+        except (OSError, ValueError):
+            values = {}
+            config_error = True
         agents.append({
             "id": agent,
             "label": spec["label"],
@@ -294,5 +522,9 @@ def describe() -> dict:
             "config_path": str(path) if path is not None else "",
             "options": spec["options"],
             "current": current_profile(agent) if spec["supported"] else None,
+            "controls": [
+                {**control, "current": values.get(control["id"])} for control in NATIVE_CONTROLS[agent]
+            ],
+            "config_error": config_error,
         })
     return {"agents": agents}

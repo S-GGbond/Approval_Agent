@@ -119,7 +119,10 @@ def agent_config_candidates(agent: str) -> list[Path]:
             "claude": root / ".claude" / "settings.json",
             "codebuddy": root / ".codebuddy" / "settings.json",
             "opencode": root / ".config" / "opencode" / "opencode.json",
+            "grok": root / ".grok" / "config.toml",
         }
+        if agent == "opencode":
+            return [fixed[agent], fixed[agent].with_suffix(".jsonc")]
         return [fixed[agent]] if agent in fixed else []
 
     if agent == "codex":
@@ -128,6 +131,8 @@ def agent_config_candidates(agent: str) -> list[Path]:
         return [home / ".claude" / "settings.json"]
     if agent == "codebuddy":
         return [home / ".codebuddy" / "settings.json"]
+    if agent == "grok":
+        return [Path(os.environ.get("GROK_HOME") or home / ".grok").expanduser() / "config.toml"]
     if agent == "opencode":
         candidates = [home / ".config" / "opencode" / "opencode.json",
                       home / ".config" / "opencode" / "opencode.jsonc"]

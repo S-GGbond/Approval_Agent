@@ -27,6 +27,7 @@ from ..permissions import current_profile
 
 DECISION_EVENTS = {"PreToolUse", "PermissionRequest"}
 AUTO_RULE_MODES = {"manual", "read_only", "all"}
+APPROVAL_ROUTES = {"legacy", "manual", "native"}
 READ_ONLY_TOOLS = {
     "read", "readfile", "glob", "grep", "ls", "list", "search", "view", "todoread",
 }
@@ -62,6 +63,7 @@ class HookBridge:
     decision_timeout: float = 570.0
     rules_path: Path | str | None = None
     auto_rules: dict[str, dict[str, str]] = field(default_factory=dict)
+    approval_routing: dict[str, str] = field(default_factory=dict, init=False)
     recent_auto: list[dict] = field(default_factory=list)
     history_db: str | Path | None = None
     history: HistoryStore = field(init=False)
@@ -76,6 +78,12 @@ class HookBridge:
             data = json.loads(Path(self.rules_path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
+        routing = data.get("routing") if isinstance(data, dict) else None
+        if isinstance(routing, dict):
+            self.approval_routing = {
+                agent: mode for agent, mode in routing.items()
+                if AGENT_NAME_PATTERN.fullmatch(agent) and mode in ("manual", "native")
+            }
         rules = data.get("rules") if isinstance(data, dict) else None
         if not isinstance(rules, dict):
             return {}
@@ -91,7 +99,7 @@ class HookBridge:
                 break
         return loaded
 
-    def _write_rules(self, rules: dict[str, dict[str, str]]) -> None:
+    def _write_rules(self, rules: dict[str, dict[str, str]], routing: dict[str, str]) -> None:
         path = Path(self.rules_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = None
@@ -101,8 +109,8 @@ class HookBridge:
                 prefix=f".{path.name}.", suffix=".tmp", delete=False,
             ) as temp_file:
                 temp_path = Path(temp_file.name)
-                os.fchmod(temp_file.fileno(), 0o600)
-                json.dump({"rules": rules}, temp_file, ensure_ascii=False, indent=2)
+                os.chmod(temp_path, 0o600)
+                json.dump({"rules": rules, "routing": routing}, temp_file, ensure_ascii=False, indent=2)
                 temp_file.write("\n")
                 temp_file.flush()
                 os.fsync(temp_file.fileno())
@@ -110,12 +118,6 @@ class HookBridge:
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
-
-    def _rules_state(self) -> dict:
-        return {
-            "rules": {agent: dict(rule) for agent, rule in self.auto_rules.items()},
-            "recent_auto": [dict(item) for item in self.recent_auto],
-        }
 
     def _agent_mode(self, agent: str, payload: dict | None = None) -> str | None:
         """优先使用 hook payload 里的实时权限模式，回退到配置文件（短缓存）。
@@ -143,6 +145,7 @@ class HookBridge:
     def _rules_state(self) -> dict:
         return {
             "rules": {agent: dict(rule) for agent, rule in self.auto_rules.items()},
+            "routing": dict(self.approval_routing),
             "recent_auto": [dict(item) for item in self.recent_auto],
         }
 
@@ -234,9 +237,14 @@ class HookBridge:
                                  authorization: str | None = Header(None),
                                  x_hook_token: str | None = Header(None)):
             check_token(authorization, x_hook_token)
-            updates = body.get("rules")
+            if "rules" not in body and "routing" not in body:
+                raise HTTPException(status_code=400, detail="rules or routing required")
+            updates = body.get("rules", {})
+            routes = body.get("routing", {})
             if not isinstance(updates, dict):
                 raise HTTPException(status_code=400, detail="rules must be an object")
+            if not isinstance(routes, dict):
+                raise HTTPException(status_code=400, detail="routing must be an object")
             validated = {}
             for agent, rule in updates.items():
                 if not isinstance(agent, str) or not AGENT_NAME_PATTERN.fullmatch(agent):
@@ -246,13 +254,22 @@ class HookBridge:
                     raise HTTPException(status_code=400, detail="invalid auto rule mode")
                 validated[agent] = {"mode": mode}
             updated = {**self.auto_rules, **validated}
-            if len(updated) > MAX_AUTO_RULES:
+            routing = dict(self.approval_routing)
+            for agent, route in routes.items():
+                if not AGENT_NAME_PATTERN.fullmatch(agent) or not isinstance(route, str) or route not in APPROVAL_ROUTES:
+                    raise HTTPException(status_code=400, detail="invalid approval route")
+                if route == "legacy":
+                    routing.pop(agent, None)
+                else:
+                    routing[agent] = route
+            if max(len(updated), len(routing)) > MAX_AUTO_RULES:
                 raise HTTPException(status_code=400, detail="too many auto rules")
             try:
-                self._write_rules(updated)
+                self._write_rules(updated, routing)
             except OSError as exc:
                 raise HTTPException(status_code=500, detail="could not persist auto rules") from exc
             self.auto_rules = updated
+            self.approval_routing = routing
             return self._rules_state()
 
         @app.post("/api/hooks/{agent}/{event}")
@@ -265,9 +282,13 @@ class HookBridge:
             if event not in DECISION_EVENTS:
                 return {"ok": True}
 
-            # 该 Agent 自身已是 yolo / allow 时，hook 不应拦截：
-            # 直接放行，让 CLI 的原生权限模式生效（审批只服务于 manual 档）。
-            mode = self._agent_mode(agent, payload)
+            route = self.approval_routing.get(agent, "legacy")
+            if route == "native":
+                if agent == "opencode":
+                    return format_decision_response(agent, event, {"behavior": "allow", "reason": "delegated to CLI"})
+                return {"ok": True}
+
+            mode = self._agent_mode(agent, payload) if route == "legacy" else None
             if mode in ("yolo", "allow"):
                 now = time.time()
                 reason = f"{agent} permission mode is {mode}"

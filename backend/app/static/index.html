@@ -362,6 +362,10 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:700;letter-spacing:.01em
 .danger-button:hover:not(:disabled){background:#93261c}
 .modal-button:disabled{opacity:.6}
 .settings-intro{margin:0 0 16px;color:var(--ink-soft);font-size:14px;line-height:1.8}
+.settings-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.settings-switch button[aria-pressed="true"]{background:var(--marker);color:var(--ink)}
+.settings-panel h3{margin:18px 0 0;font-size:15px}
+.rule-option input:disabled+span{opacity:.55}
 .settings-danger{margin:0 0 16px;padding:12px 14px;border:1.8px dashed #c0604f;border-radius:5px 8px 4px 7px;background:var(--red-soft);color:var(--red);font-size:14px;font-weight:600;line-height:1.7;transform:rotate(-.4deg)}
 .agent-rule{padding:14px 0;border-bottom:1.5px dashed var(--line)}
 .agent-rule-name{display:block;margin-bottom:10px;font-family:var(--font-mono);font-size:14px;font-weight:700;overflow-wrap:anywhere}
@@ -554,14 +558,22 @@ h1{font-size:29px}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><div class="toast-icon" id="toastIcon"></div><div class="toast-copy"><strong id="toastTitle"></strong><span id="toastMessage"></span></div><button class="toast-close" id="toastClose" type="button" aria-label="关闭反馈"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
 <div class="modal-backdrop" id="settingsBackdrop" hidden>
 <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-<header class="modal-header"><h2 id="settingsTitle">权限模式设置</h2><button class="modal-close" id="settingsClose" type="button" aria-label="关闭权限模式设置"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+<header class="modal-header"><h2 id="settingsTitle">Agent 设置</h2><button class="modal-close" id="settingsClose" type="button" aria-label="关闭 Agent 设置"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
 <div class="modal-body">
-<p class="settings-intro">这里设置的是各 Agent 自身的权限模式：保存后会直接写入该 CLI 的全局配置（原文件备份为 <code>.macc.bak</code>），让它在源头按该档位运行，而不是 MACC 抓到请求后再自动放行。修改对新启动的会话生效。</p>
-<p class="settings-reload"><button class="text-button" id="settingsReload" type="button">重新读取各 CLI 配置文件</button></p>
-<p class="settings-danger" id="settingsDanger" role="alert" hidden>注意：选择「YOLO 全放行」会让该 Agent 跳过所有审批、可直接执行高危命令，请确认你了解风险。</p>
+<div class="settings-switch" role="group" aria-label="Agent 设置分类"><button class="modal-button secondary-button" id="workSettingsButton" type="button" data-settings-group="work" aria-pressed="true" aria-controls="workSettingsPanel">工作模式</button><button class="modal-button secondary-button" id="approvalSettingsButton" type="button" data-settings-group="approval" aria-pressed="false" aria-controls="approvalSettingsPanel">审批设置</button></div>
+<section class="settings-panel" id="workSettingsPanel" aria-labelledby="workSettingsButton">
+<p class="settings-intro">设置各 CLI 的原生工作模式，写入对应配置文件，供新会话读取。</p>
+<p class="settings-reload"><button class="text-button" id="settingsReload" type="button">重新读取 CLI 配置</button></p>
 <div id="settingsAgents"></div>
+</section>
+<section class="settings-panel" id="approvalSettingsPanel" aria-labelledby="approvalSettingsButton" hidden>
+<p class="settings-intro">选择由谁处理已接入 MACC 的审批请求；保存后对新请求生效。</p>
+<div id="approvalRoutes"></div>
+<h3>CLI 原生审批策略</h3>
+<div id="nativeApprovalSettings"></div>
+</section>
 </div>
-<footer class="modal-footer"><span class="footer-note" id="settingsNote"></span><button class="modal-button secondary-button" id="settingsCancel" type="button">取消</button><button class="modal-button primary-button" id="settingsSave" type="button">保存设置</button></footer>
+<footer class="modal-footer"><span class="footer-note" id="settingsNote" aria-live="polite"></span><button class="modal-button secondary-button" id="settingsCancel" type="button">关闭</button><button class="modal-button primary-button" id="settingsSave" type="button">保存工作模式</button></footer>
 </section>
 </div>
 <div class="modal-backdrop" id="confirmBackdrop" hidden>
@@ -575,7 +587,7 @@ h1{font-size:29px}
 <section class="terminal-modal" role="dialog" aria-modal="true" aria-labelledby="terminalTitle">
 <header class="terminal-header"><h2 id="terminalTitle">终端</h2>
 <div class="terminal-actions">
-<select id="terminalAgent" aria-label="选择 Agent"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="codebuddy">CodeBuddy</option><option value="opencode">OpenCode</option></select>
+<select id="terminalAgent" aria-label="选择 Agent"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="codebuddy">CodeBuddy</option><option value="opencode">OpenCode</option><option value="grok">Grok</option></select>
 <input id="terminalCwd" type="text" list="terminalWorkspaces" placeholder="工作目录，例如 /home/me/project" aria-label="工作目录">
 <datalist id="terminalWorkspaces"></datalist>
 <button id="terminalPick" type="button">选择…</button>
@@ -616,12 +628,16 @@ h1{font-size:29px}
 const token=new URLSearchParams(location.search).get('token')||localStorage.getItem('macc_token')||'';
 if(token)localStorage.setItem('macc_token',token);
 const MISSING='未提供';
-const FILTER_AGENTS=['codebuddy','claude','codex'];
-const SETTINGS_AGENTS=['codebuddy','claude','codex','opencode'];
+const FILTER_AGENTS=['codebuddy','claude','codex','grok'];
 const AUTO_MODES=['manual','read_only','all'];
-const MODE_LABELS={manual:'手动审批',read_only:'只读工具自动批准',all:'全部自动批准'};
 const storedAgent=localStorage.getItem('macc_agent')||'all';
-const state={requests:[],events:[],selectedId:null,tab:'approval',expanded:false,online:true,decisions:[],deciding:new Set(),known:new Set(),firstLoad:true,toastTimer:null,audioCtx:null,polling:false,selectedAgent:storedAgent,autoRules:{},autoActivity:[],permissions:null,settingsOpen:false,settingsDraft:{},settingsDirty:false,settingsSaving:false,batchRunning:false,confirmOpen:false,confirmResolve:null,confirmFocus:null,settingsFocus:null,logKey:'',logAt:0};
+const state={requests:[],events:[],selectedId:null,tab:'approval',expanded:false,online:true,decisions:[],deciding:new Set(),known:new Set(),firstLoad:true,toastTimer:null,audioCtx:null,polling:false,selectedAgent:storedAgent,autoRules:{},autoActivity:[],permissions:null,settingsOpen:false,settingsSaving:false,batchRunning:false,confirmOpen:false,confirmResolve:null,confirmFocus:null,settingsFocus:null,logKey:'',logAt:0};
+const settings={group:'work',native:{},routing:null,routes:{},loading:false};
+const ROUTE_OPTIONS=[
+{id:'legacy',label:'沿用现有行为',desc:'MACC 按原来的规则决定是否进入人工审批队列。'},
+{id:'manual',label:'MACC 人工审批',desc:'MACC 收到请求后，等待你在审批队列中处理。'},
+{id:'native',label:'交给 CLI',desc:'MACC 退出审批流程，由 CLI 的原生规则决定。'}
+];
 const $=id=>document.getElementById(id);
 const icons={check:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',stop:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',info:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>'};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -1026,72 +1042,119 @@ if(!data||typeof data!=='object')return;
 state.autoRules=normalizeRules(data);
 state.autoActivity=Array.isArray(data.recent_auto)?data.recent_auto:[];
 }
-function syncDraftFromPermissions(){
-state.settingsDraft={};
-if(!state.permissions||!Array.isArray(state.permissions.agents))return;
-for(const agent of state.permissions.agents){
-if(!agent.supported)continue;
-const ids=(agent.options||[]).map(option=>option.id);
-state.settingsDraft[agent.id]=ids.includes(agent.current)?agent.current:ids[0];
+function settingsAgents(){return state.permissions?.agents||[]}
+function nativeControls(group){
+return settingsAgents().flatMap(agent=>(agent.controls||[]).filter(control=>control.group===group).map(control=>({agent,control})));
 }
+function nativeKey(agent,control){return agent.id+'-'+control.id}
+function ruleDescription(options,selected){
+return options.find(option=>option.id===selected)?.desc||(selected==null?'由 CLI 使用默认值。':'当前配置值：'+selected);
 }
-function renderSettingsAgents(){
-const agents=state.permissions&&Array.isArray(state.permissions.agents)?state.permissions.agents:[];
-$('settingsAgents').innerHTML=agents.map((agent,index)=>{
-if(!agent.supported)return '<div class="agent-rule"><strong class="agent-rule-name">'+esc(agent.label)+'<span class="rule-channel">暂不支持</span></strong><p class="rule-unsupported">该 Agent 没有可用的 CLI 权限接口，无法在此设置权限模式。</p></div>';
-const selected=state.settingsDraft[agent.id];
-const current=(agent.options||[]).find(option=>option.id===selected)||{};
-return '<div class="agent-rule"><strong class="agent-rule-name">'+esc(agent.label)+'<span class="rule-channel" title="'+esc(agent.config_path||'')+'">读取自 '+esc(agent.channel)+'</span></strong><div class="agent-rule-options" role="radiogroup" aria-label="'+esc(agent.label)+' 权限模式">'+(agent.options||[]).map(option=>'<label class="rule-option'+(option.id==='yolo'?' danger':'')+'" title="'+esc(option.desc)+'"><input type="radio" name="perm-'+index+'" value="'+esc(option.id)+'" data-agent="'+esc(agent.id)+'"'+(selected===option.id?' checked':'')+'><span>'+esc(option.label)+'</span></label>').join('')+'</div><p class="rule-desc">'+esc(current.desc||'')+'</p></div>';
+function renderRule({key,title,source='',path='',options,selected,hint='',disabled=false,issue=''}){
+const buttons=options.map(option=>`<label class="rule-option${option.danger?' danger':''}" title="${esc(option.desc)}"><input type="radio" name="${esc(key)}" value="${esc(option.id)}"${option.id===selected?' checked':''}${disabled?' disabled':''}><span>${esc(option.label)}</span></label>`).join('');
+const channel=source?`<span class="rule-channel" title="${esc(path)}">${esc(source)}</span>`:'';
+return `<div class="agent-rule"><strong class="agent-rule-name">${esc(title)}${channel}</strong><div class="agent-rule-options" role="radiogroup" aria-label="${esc(title)}">${buttons}</div><p class="rule-desc" data-rule-description>${esc(issue||ruleDescription(options,selected))}</p>${hint?`<p class="rule-desc">${esc(hint)}</p>`:''}</div>`;
+}
+function renderNative(group){
+if(!state.permissions)return '<p class="rule-desc">无法读取 CLI 配置。</p>';
+return nativeControls(group).map(({agent,control})=>{
+const key=nativeKey(agent,control);
+return renderRule({key,title:agent.label+' · '+control.label,source:agent.channel,path:agent.config_path,options:control.options,selected:settings.native[key]??control.current,hint:control.hint,disabled:agent.config_error,issue:agent.config_error?'配置无法读取，请检查文件格式和访问权限。':''});
 }).join('');
 }
+function renderSettings(){
+const approval=settings.group==='approval';
+$('workSettingsButton').setAttribute('aria-pressed',String(!approval));
+$('approvalSettingsButton').setAttribute('aria-pressed',String(approval));
+$('workSettingsPanel').hidden=approval;
+$('approvalSettingsPanel').hidden=!approval;
+$('settingsAgents').innerHTML=renderNative('work');
+$('nativeApprovalSettings').innerHTML=renderNative('approval');
+$('approvalRoutes').innerHTML=settings.routing&&state.permissions?settingsAgents().map(agent=>renderRule({key:'route-'+agent.id,title:agent.label,options:ROUTE_OPTIONS,selected:settings.routes[agent.id]??settings.routing[agent.id]??'legacy'})).join(''):'<p class="rule-desc">无法读取 MACC 审批设置。</p>';
+updateSettingsFooter();
+}
+function settingsChanges(group){
+const updates=nativeControls(group).flatMap(({agent,control})=>{
+const profile=settings.native[nativeKey(agent,control)];
+return profile&&profile!==control.current?[{agent:agent.id,control:control.id,profile}]:[];
+});
+const routing=group==='approval'?Object.fromEntries(Object.entries(settings.routes).filter(([agent,route])=>route!==(settings.routing?.[agent]??'legacy'))):{};
+return {updates,routing};
+}
 function updateSettingsFooter(){
-const hasYolo=Object.values(state.settingsDraft).some(profile=>profile==='yolo');
-$('settingsDanger').hidden=!hasYolo;
-$('settingsNote').textContent=state.settingsSaving?'正在保存…':state.settingsDirty?'有未保存的修改':'';
-$('settingsSave').disabled=state.settingsSaving;
-$('settingsSave').textContent=state.settingsSaving?'保存中…':'保存权限模式';
+const {updates,routing}=settingsChanges(settings.group);
+const dirty=updates.length>0||Object.keys(routing).length>0;
+const busy=state.settingsSaving||settings.loading;
+$('settingsNote').textContent=state.settingsSaving?'正在保存…':settings.loading?'正在读取…':dirty?'有未保存的更改':'';
+$('settingsSave').disabled=busy||!dirty;
+$('settingsSave').textContent=settings.group==='work'?'保存工作模式':'保存审批设置';
+$('settingsReload').disabled=busy;
+for(const button of document.querySelectorAll('[data-settings-group]'))button.disabled=busy;
 }
 async function openSettings(){
 if(state.settingsOpen)return;
 state.settingsOpen=true;
-state.settingsDirty=false;
-state.settingsSaving=false;
 state.settingsFocus=document.activeElement;
-try{state.permissions=await api('/api/permissions')}catch(error){state.permissions=null}
-syncDraftFromPermissions();
-renderSettingsAgents();
-updateSettingsFooter();
+settings.group='work';
+settings.native={};
+settings.routes={};
+settings.loading=true;
+state.permissions=null;
+settings.routing=null;
+$('settingsAgents').textContent='';
 $('settingsBackdrop').hidden=false;
+updateSettingsFooter();
 $('settingsClose').focus();
+const [permissions,approvals]=await Promise.allSettled([api('/api/permissions'),api('/api/hooks/auto-rules')]);
+state.permissions=permissions.value??null;
+settings.routing=approvals.value?.routing??null;
+settings.loading=false;
+renderSettings();
 }
 function closeSettings(){
-if(!state.settingsOpen||state.settingsSaving)return;
+if(!state.settingsOpen||state.settingsSaving||settings.loading)return;
 state.settingsOpen=false;
 $('settingsBackdrop').hidden=true;
-if(state.settingsFocus&&state.settingsFocus.focus)state.settingsFocus.focus();
+state.settingsFocus?.focus();
 }
 async function saveSettings(){
-if(state.settingsSaving)return;
-const updates=Object.entries(state.settingsDraft).map(([agent,profile])=>({agent,profile}));
-if(!updates.length)return;
-const yoloAgents=updates.filter(item=>item.profile==='yolo').map(item=>item.agent);
-if(yoloAgents.length){
-const confirmed=await showConfirm({title:'确认写入 YOLO 全放行？',message:'将直接修改以下 Agent 的全局权限配置，使其跳过所有审批并可直接执行高危命令：'+yoloAgents.join('、')+'。原配置会备份为 .macc.bak。',okLabel:'确认写入',danger:true});
-if(!confirmed)return;
+if(state.settingsSaving||settings.loading)return;
+const group=settings.group;
+const {updates,routing}=settingsChanges(group);
+const hasRouting=Object.keys(routing).length>0;
+if(!updates.length&&!hasRouting)return;
+const dangerous=nativeControls(group).flatMap(({agent,control})=>control.options.filter(option=>option.danger&&updates.some(item=>item.agent===agent.id&&item.control===control.id&&item.profile===option.id)).map(option=>agent.label+' · '+option.label));
+const delegates=settingsAgents().filter(agent=>routing[agent.id]==='native').map(agent=>agent.label);
+if(dangerous.length||delegates.length){
+const messages=[];
+if(dangerous.length)messages.push('以下 CLI 设置会放宽原生限制。'+dangerous.join('、')+'。');
+if(delegates.length)messages.push('以下 Agent 的新请求将由 CLI 原生规则处理。'+delegates.join('、')+'。');
+if(!await showConfirm({title:'确认保存设置？',message:messages.join(' '),okLabel:'确认保存',danger:true}))return;
 }
 state.settingsSaving=true;
 updateSettingsFooter();
+let nativeSaved=false;
 try{
-const data=await api('/api/permissions',{updates},'PUT');
-state.permissions=data.state;
-state.settingsDirty=false;
-state.settingsSaving=false;
-closeSettings();
-showToast('权限模式已保存','已写入各 Agent 全局配置（原文件备份为 .macc.bak），新会话生效。','approved');
+if(updates.length){
+const result=await api('/api/permissions',{updates},'PUT');
+state.permissions=result.state;
+for(const item of updates)delete settings.native[item.agent+'-'+item.control];
+nativeSaved=true;
+}
+if(hasRouting){
+const result=await api('/api/hooks/auto-rules',{routing},'PUT');
+settings.routing=result.routing;
+for(const agent of Object.keys(routing))delete settings.routes[agent];
+}
+showToast(group==='work'?'工作模式已保存':'审批设置已保存',hasRouting?'审批分工已更新。':'新启动的会话将读取 CLI 配置。','approved');
 }catch(error){
+if(updates.length&&!nativeSaved){
+try{state.permissions=await api('/api/permissions')}catch(refreshError){}
+}
+showToast('保存未完成',nativeSaved?'CLI 原生策略已保存，MACC 审批分工请重试。':'请检查服务和配置文件后重试。','rejected');
+}finally{
 state.settingsSaving=false;
-updateSettingsFooter();
-showToast('保存失败','权限模式未能写入，请检查服务与配置文件权限。','rejected');
+renderSettings();
 }
 }
 function trapFocus(event,container){
@@ -1186,25 +1249,37 @@ $('batchApproveButton').addEventListener('click',batchApprove);
 $('batchApproveButtonMobile').addEventListener('click',batchApprove);
 $('settingsButton').addEventListener('click',openSettings);
 $('settingsReload').addEventListener('click',async()=>{
-if(state.settingsSaving)return;
-try{
-const data=await api('/api/permissions');
-state.permissions=data;
-syncDraftFromPermissions();
-renderSettingsAgents();
-state.settingsDirty=false;
+if(state.settingsSaving||settings.loading)return;
+settings.loading=true;
 updateSettingsFooter();
-showToast('已重新读取','已按各 CLI 的配置文件刷新权限模式。','approved');
+try{
+state.permissions=await api('/api/permissions');
+for(const {agent,control} of nativeControls('work'))delete settings.native[nativeKey(agent,control)];
+showToast('已重新读取','工作模式已按 CLI 配置刷新。','approved');
 }catch(error){showToast('读取失败','无法读取权限配置文件。','rejected')}
+finally{settings.loading=false;renderSettings()}
 });
 $('settingsClose').addEventListener('click',closeSettings);
 $('settingsCancel').addEventListener('click',closeSettings);
 $('settingsSave').addEventListener('click',saveSettings);
-$('settingsAgents').addEventListener('change',event=>{
+for(const button of document.querySelectorAll('[data-settings-group]'))button.addEventListener('click',()=>{
+settings.group=button.dataset.settingsGroup;
+renderSettings();
+});
+$('settingsBackdrop').addEventListener('change',event=>{
 const input=event.target;
-if(!input.matches('input[type="radio"][data-agent]'))return;
-state.settingsDraft[input.dataset.agent]=input.value;
-state.settingsDirty=true;
+if(!input.matches('.agent-rule input[type="radio"]')||state.settingsSaving||settings.loading)return;
+let options;
+if(input.name.startsWith('route-')){
+settings.routes[input.name.slice('route-'.length)]=input.value;
+options=ROUTE_OPTIONS;
+}else{
+const entry=nativeControls(settings.group).find(({agent,control})=>nativeKey(agent,control)===input.name);
+if(!entry)return;
+settings.native[input.name]=input.value;
+options=entry.control.options;
+}
+input.closest('.agent-rule').querySelector('[data-rule-description]').textContent=ruleDescription(options,input.value);
 updateSettingsFooter();
 });
 $('settingsBackdrop').addEventListener('click',event=>{if(event.target===$('settingsBackdrop'))closeSettings()});

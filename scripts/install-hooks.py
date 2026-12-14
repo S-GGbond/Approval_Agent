@@ -2,6 +2,7 @@
 """Hook 安装/卸载工具（规划书 §16.11/§16.12：备份原文件，卸载只移除本项目创建的配置）。"""
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -15,6 +16,12 @@ CLAUDE_EVENTS = [
 ]
 
 CODEBUDDY_EVENTS = CLAUDE_EVENTS + ["TaskCreated", "TaskCompleted"]
+GROK_EVENTS = [
+    "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+    "PostToolUseFailure", "Notification", "Stop", "SubagentStart", "SubagentStop",
+    "PreCompact", "PostCompact",
+]
+AGENT_EVENTS = {"claude": CLAUDE_EVENTS, "codebuddy": CODEBUDDY_EVENTS, "grok": GROK_EVENTS}
 
 
 def hook_entry(bridge: str, token: str, agent: str, event: str) -> dict:
@@ -65,15 +72,17 @@ def uninstall(settings_path: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("action", choices=["install", "uninstall"])
-    ap.add_argument("--agent", required=True, choices=["claude", "codebuddy"])
+    ap.add_argument("--agent", required=True, choices=AGENT_EVENTS)
     ap.add_argument("--bridge", help="bridge base url, e.g. http://127.0.0.1:8700")
     ap.add_argument("--token", help="hook token")
-    ap.add_argument("--settings", type=Path, help="settings.json 路径（默认各 Agent 全局配置）")
+    ap.add_argument("--settings", type=Path, help="Hook JSON 路径（默认各 Agent 全局配置）")
     args = ap.parse_args()
 
     defaults = {
         "claude": Path.home() / ".claude" / "settings.json",
         "codebuddy": Path.home() / ".codebuddy" / "settings.json",
+        "grok": Path(os.environ.get("GROK_HOME") or Path.home() / ".grok").expanduser()
+        / "hooks" / "macc.json",
     }
     settings_path = args.settings or defaults[args.agent]
 
@@ -81,8 +90,7 @@ def main() -> int:
         uninstall(settings_path)
         return 0
 
-    events = CLAUDE_EVENTS if args.agent == "claude" else CODEBUDDY_EVENTS
-    install(settings_path, args.bridge, args.token, args.agent, events)
+    install(settings_path, args.bridge, args.token, args.agent, AGENT_EVENTS[args.agent])
     return 0
 
 

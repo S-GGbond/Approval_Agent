@@ -1,5 +1,6 @@
 import json
 import os
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -84,7 +85,7 @@ def test_unsupported_agent_rejected(fake_home):
 def test_describe_contains_all_agents(fake_home):
     payload = profiles.describe()
     ids = {item["id"] for item in payload["agents"]}
-    assert ids == {"codex", "claude", "codebuddy", "opencode"}
+    assert ids == {"codex", "claude", "codebuddy", "opencode", "grok"}
     assert all(item["supported"] for item in payload["agents"])
 
 def test_codex_detects_profile_section(fake_home):
@@ -123,3 +124,51 @@ def test_describe_reads_live_file(fake_home):
     path.write_text(json.dumps({"permissions": {"defaultMode": "bypassPermissions"}}), encoding="utf-8")
     claude = next(item for item in profiles.describe()["agents"] if item["id"] == "claude")
     assert claude["current"] == "yolo"
+
+
+@pytest.mark.parametrize("mode", ["default", "auto", "acceptEdits", "plan", "dontAsk", "bypassPermissions"])
+def test_codebuddy_native_mode_preserves_hooks(fake_home, mode):
+    profiles.apply_native_control("codebuddy", "defaultMode", mode)
+    path = fake_home / ".codebuddy" / "settings.json"
+    assert json.loads(path.read_text()) == {
+        "model": "m", "hooks": {"PreToolUse": []}, "permissions": {"defaultMode": mode},
+    }
+    codebuddy = next(agent for agent in profiles.describe()["agents"] if agent["id"] == "codebuddy")
+    assert codebuddy["controls"][0]["current"] == mode
+
+
+def test_grok_native_mode_preserves_claude_hook_isolation(fake_home):
+    path = fake_home / ".grok" / "config.toml"
+    path.parent.mkdir()
+    path.write_text('[ui]\npermission_mode = "bypassPermissions" # mode\n\n[compat.claude]\nhooks = false\n')
+    grok = next(agent for agent in profiles.describe()["agents"] if agent["id"] == "grok")
+    assert grok["controls"][0]["current"] == "always-approve"
+    profiles.apply_native_control("grok", "permission_mode", "auto")
+    updated = path.read_text()
+    assert 'permission_mode = "auto" # mode' in updated
+    assert tomllib.loads(updated)["compat"]["claude"]["hooks"] is False
+
+
+def test_opencode_native_mode_preserves_jsonc_permissions(fake_home, monkeypatch):
+    path = fake_home / ".config" / "opencode" / "opencode.jsonc"
+    path.write_text('{\n  // User permissions\n  "permission": {"bash": {"*": "deny",},},\n}\n')
+    monkeypatch.setattr(profiles, "agent_config_path", lambda agent: path if agent == "opencode" else None)
+    profiles.apply_native_control("opencode", "default_agent", "plan")
+    profiles.apply_native_control("opencode", "default_agent", "build")
+    assert '// User permissions\n  "permission": {"bash": {"*": "deny",},},' in path.read_text()
+    assert profiles._native_values("opencode", path) == {"default_agent": "build", "permission": "自定义规则"}
+
+
+def test_opencode_native_approval_keeps_other_tool_rules(fake_home):
+    path = fake_home / ".config" / "opencode" / "opencode.json"
+    path.write_text(json.dumps({
+        "default_agent": "plan",
+        "permission": {"bash": {"*": "deny", "git status": "ask"}, "read": "deny"},
+    }))
+    profiles.apply_native_control("opencode", "permission", "allow")
+    config = json.loads(path.read_text())
+    assert config["default_agent"] == "plan"
+    assert config["permission"] == {
+        "bash": {"*": "allow", "git status": "ask"}, "read": "deny", "edit": "allow", "webfetch": "allow",
+    }
+    assert list(config["permission"]["bash"]) == ["*", "git status"]

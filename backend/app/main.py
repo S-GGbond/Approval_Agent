@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from .clipboard import read_clipboard
 from .dialogs import list_workspaces, pick_directory, remember_workspace
 from .permissions import apply_profile, describe
+from .permissions.profiles import apply_native_control
 from .platforms import config_dir, detect_bridge_host
 from .runtime.hook_bridge import HookBridge
 from .sessions import read_session_log
@@ -107,15 +108,19 @@ def create_app(host: str = "0.0.0.0", port: int = 8700) -> tuple:
                 raise HTTPException(status_code=400, detail="invalid update item")
             agent = item.get("agent")
             profile = item.get("profile")
-            if not isinstance(agent, str) or not isinstance(profile, str):
+            control = item.get("control")
+            if not isinstance(agent, str) or not isinstance(profile, str) or (control is not None and not isinstance(control, str)):
                 raise HTTPException(status_code=400, detail="agent/profile required")
             try:
-                apply_profile(agent, profile)
+                if control is None:
+                    apply_profile(agent, profile)
+                else:
+                    apply_native_control(agent, control, profile)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             except OSError as exc:
                 raise HTTPException(status_code=500, detail="could not write agent config") from exc
-            applied.append({"agent": agent, "profile": profile})
+            applied.append({name: item[name] for name in ("agent", "profile", "control") if name in item})
         return {"ok": True, "applied": applied, "state": describe()}
 
     @app.get("/api/host")

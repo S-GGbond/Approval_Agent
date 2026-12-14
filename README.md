@@ -9,7 +9,7 @@
 ## 功能
 
 - **审批队列**：各 CLI 的工具调用请求集中到一个队列，显示项目目录与会话，支持批准 / 拒绝、批量批准、按 Agent 筛选、红黄绿状态灯。
-- **权限模式**：把「自动审批」换成「直接设置各 CLI 的原生权限档位」（写入其全局配置并自动备份 `.macc.bak`）。档位为 `manual` 的请求才进入人工队列，`yolo / allow` 档位直接放行。
+- **工作模式与审批设置**：两块设置独立保存。工作模式写入 CLI 原生配置并备份为 `.macc.bak`。审批设置决定由 MACC 人工处理、交给 CLI，或者沿用原有分流行为。
 - **托管终端**：在页面里启动各 CLI（PTY 托管），看到与本地终端一致的画面（含 TUI、颜色、光标），可直接键盘输入；支持工作目录系统选择与最近缓存、缩放缩略窗（可拖动、边缘吸附、悬停展开、边框缩放）、自动贴底、右下角回到底部、`Ctrl+Shift+V` 粘贴真实文件路径。
 - **审批历史**：SQLite 持久化每条审批（人工批准/拒绝、超时、自动放行），按项目 + Agent 分组，支持搜索、分页与详情查看。
 - **会话日志**：读取各 CLI 落盘的会话 JSONL，按会话展示最近的对话/工具记录。
@@ -20,20 +20,22 @@
 | Agent | 审批事件接入 | 权限模式设置 | 备注 |
 | --- | --- | --- | --- |
 | CodeBuddy | ✅ Hooks | ✅ `settings.json` | 全链路可用 |
+| Grok | ✅ Hooks | ✅ `config.toml` | 原生 Hook 位于 `~/.grok/hooks/` |
 | OpenCode | ✅ 全局插件 | ✅ `opencode.json` | 审批插件已端到端实测 |
 | Claude Code | ✅ Hooks（事件可达） | ✅ `settings.json` | 订阅到期时无法触发工具审批，机制正常 |
 | Codex | ⚠️ 待 app-server | ✅ `config.toml` | 权限可设；审批事件需 app-server 接入 |
 | Trae | ❌ | ❌ | GUI IDE，无 CLI 接口，已移除 |
 
-权限档位（示例）：
+各 CLI 的原生设置
 
-| Agent | 逐条审批 | 自动审查 | YOLO 全放行 |
-| --- | --- | --- | --- |
-| Codex | `approval_policy="on-request"`, `sandbox_mode="workspace-write"` | 只读档（`read-only`） | `approval_policy="never"`, `sandbox_mode="danger-full-access"` |
-| Claude / CodeBuddy | `default` | `acceptEdits` / `plan` / `dontAsk` | `bypassPermissions` |
-| OpenCode | `ask` | — | `allow` |
+| Agent | 工作模式 | 独立原生审批字段 |
+| --- | --- | --- |
+| Codex | `sandbox_mode`（`read-only`、`workspace-write`、`danger-full-access`） | `approval_policy` |
+| Claude Code / CodeBuddy | `default`、`auto`、`acceptEdits`、`plan`、`dontAsk`、`bypassPermissions` | 与会话模式联动 |
+| OpenCode | `default_agent`（`build`、`plan`） | `permission` |
+| Grok | `ui.permission_mode`（`ask`、`auto`、`always-approve`） | 与会话模式联动 |
 
-> 设置只对新启动的会话生效；运行中的 CLI 需要重启或在其自身界面切档。
+CLI 配置供新会话读取。MACC 审批分工对新收到的 Hook 请求即时生效。
 
 ## 跨平台支持
 
@@ -79,6 +81,19 @@ cp integrations/opencode/macc-approval.js ~/.config/opencode/plugins/
 ```
 
 Hook 把审批事件转发到本地 Hook Bridge（`backend/app/runtime/hook_bridge.py`），页面即可统一处理。
+
+#### Grok 独立 Hook
+
+在 Grok 的 `~/.grok/config.toml` 中设置以下选项。如果已有 `[compat.claude]` 段，只更新其中的 `hooks`。
+
+```toml
+[compat.claude]
+hooks = false
+```
+
+运行 `uv run python scripts/install-hooks.py install --agent grok`，将 MACC hook 装到 `~/.grok/hooks/macc.json`。设置了 `GROK_HOME` 时，这两个路径都以它为根目录。用 `grok inspect` 检查 hook 来源。Grok 的原生权限规则仍会在 MACC 批准后生效。
+
+运行 `uv run python scripts/install-hooks.py uninstall --agent grok` 可移除 Grok 的 MACC hook。
 
 ## 目录结构（精简）
 

@@ -27,6 +27,7 @@ AGENT_COMMANDS: dict[str, list[str]] = {
     "claude": ["claude"],
     "codebuddy": ["codebuddy-code"],
     "opencode": ["opencode"],
+    "grok": ["grok"],
 }
 MAX_BUFFER = 2 * 1024 * 1024
 MAX_REPLAY_BYTES = 512 * 1024
@@ -98,6 +99,12 @@ class TerminalManager:
         cols = max(20, min(int(cols or 120), 500))
         rows = max(6, min(int(rows or 40), 200))
         env = os.environ.copy()
+        if agent == "grok":
+            grok_home = Path(os.environ.get("GROK_HOME") or Path.home() / ".grok").expanduser()
+            grok_bin = str(grok_home / "bin")
+            env["PATH"] = os.pathsep.join(
+                [grok_bin, env.get("PATH", "")] if env.get("PATH") else [grok_bin]
+            )
         env.setdefault("TERM", "xterm-256color")
         env.setdefault("COLORTERM", "truecolor")
         if IS_WINDOWS:
