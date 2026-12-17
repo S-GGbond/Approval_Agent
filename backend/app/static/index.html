@@ -599,7 +599,7 @@ h1{font-size:29px}
 <div class="terminal-tabs" id="terminalTabs"></div>
 <div class="terminal-body" id="terminalBody"><div id="terminalScreen"></div></div>
 <button class="terminal-scroll-bottom" id="terminalScrollBottom" type="button" aria-label="回到底部" title="回到底部" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></button>
-<p class="terminal-note" id="terminalNote">选择 Agent 与工作目录后点击“启动”。这里运行真实 CLI（PTY），输出与本地终端一致。</p>
+<p class="terminal-note" id="terminalNote">选择 Agent 与工作目录后点击“启动”。这里运行真实 CLI（PTY），输出与本地终端一致；Shift+Tab 切换终端标签。</p>
 </section></div>
 <div class="history-backdrop" id="historyBackdrop" hidden>
 <section class="history-modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
@@ -1343,7 +1343,11 @@ term.open($('terminalScreen'));
 try{term.loadAddon(new WebglAddon.WebglAddon())}catch(error){}
 state.term=term;
 state.fit=fit;
-term.onData(data=>{if(state.termSocket&&state.termSocket.readyState===1)state.termSocket.send(JSON.stringify({type:'input',data}))});
+term.onData(data=>{
+const socket=state.termSocket;
+if(socket&&socket.readyState===1){socket.send(JSON.stringify({type:'input',data}));return}
+if(socket&&socket.readyState===0){state.termInputQueue=(state.termInputQueue||'')+data}
+});
 term.onScroll(()=>{const buf=term.buffer.active;state.termAutoStick=buf.viewportY>=buf.baseY;updateTerminalScrollButton()});
 fitTerminal();
 return term;
@@ -1355,8 +1359,18 @@ box.innerHTML=list.map(item=>'<button class="terminal-tab'+(item.id===state.acti
 box.querySelectorAll('[data-terminal]').forEach(button=>button.addEventListener('click',()=>connectTerminal(button.dataset.terminal)));
 renderMiniTabs();
 }
+function cycleTerminal(){
+const list=Array.isArray(state.terminals)?state.terminals:[];
+if(list.length<2)return false;
+const index=list.findIndex(item=>item.id===state.activeTerminal);
+const next=list[(index+1)%list.length];
+if(!next||next.id===state.activeTerminal)return false;
+connectTerminal(next.id);
+return true;
+}
 async function refreshTerminals(){try{state.terminals=await api('/api/terminals')}catch(error){state.terminals=[]}renderTerminalTabs()}
 function queueTerminalData(buffer){
+if(state.termAwaitingReady){state.termAwaitingReady=false;$('terminalNote').textContent='已连接，直接在终端区域输入即可；Ctrl+Shift+V 粘贴文件或文本，Shift+Tab 切换终端标签。'}
 const bytes=new Uint8Array(buffer);
 state.termPending=state.termPending||[];
 state.termPending.push(bytes);
@@ -1381,6 +1395,7 @@ updateTerminalScrollButton();
 function connectTerminal(id){
 if(state.termFlushTimer){clearTimeout(state.termFlushTimer);state.termFlushTimer=null}
 state.termPending=[];
+state.termInputQueue='';
 state.activeTerminal=id;
 renderTerminalTabs();
 const term=ensureTerminal();
@@ -1392,7 +1407,7 @@ const socket=new WebSocket(protocol+'://'+location.host+'/ws/terminals/'+encodeU
 socket.binaryType='arraybuffer';
 state.termSocket=socket;
 $('terminalNote').textContent='正在连接终端…';
-socket.onopen=()=>{fitTerminal();state.termAutoStick=true;$('terminalNote').textContent='已连接，直接在终端区域输入即可；Ctrl+Shift+V 粘贴文件或文本。';socket.send(JSON.stringify({type:'resize',cols:term.cols,rows:term.rows}));setTimeout(scrollTerminalToBottom,120)};
+socket.onopen=()=>{fitTerminal();state.termAutoStick=true;state.termAwaitingReady=true;$('terminalNote').textContent='已连接，等待 CLI 输出…';socket.send(JSON.stringify({type:'resize',cols:term.cols,rows:term.rows}));if(state.termInputQueue){socket.send(JSON.stringify({type:'input',data:state.termInputQueue}));state.termInputQueue=''}setTimeout(scrollTerminalToBottom,120)};
 socket.onmessage=event=>{
 if(typeof event.data==='string'){
 try{const message=JSON.parse(event.data);if(message.type==='exit'&&!state.stoppingTerminal){handleTerminalGone()}}catch(error){}
@@ -1400,7 +1415,7 @@ return;
 }
 queueTerminalData(event.data);
 };
-socket.onclose=()=>{$('terminalNote').textContent='终端连接已关闭。'};
+socket.onclose=()=>{if(state.termSocket!==socket)return;$('terminalNote').textContent='终端连接已关闭。'};
 socket.onerror=()=>{$('terminalNote').textContent='终端连接失败。'};
 setTimeout(()=>{if(state.terminalMinimized)applyMiniScale();else fitTerminal()},60);
 }
@@ -2039,6 +2054,8 @@ document.addEventListener('keydown',event=>{
 if($('terminalBackdrop').hidden||!state.activeTerminal)return;
 const isPaste=((event.ctrlKey&&event.shiftKey)||event.metaKey)&&!event.altKey&&String(event.key||'').toLowerCase()==='v';
 if(isPaste){event.preventDefault();event.stopImmediatePropagation();pasteClipboard()}
+const isSwitch=event.shiftKey&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&event.key==='Tab';
+if(isSwitch&&cycleTerminal()){event.preventDefault();event.stopImmediatePropagation()}
 },true);
 document.addEventListener('paste',event=>{
 if($('terminalBackdrop').hidden||!state.activeTerminal)return;
